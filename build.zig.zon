@@ -1,0 +1,14 @@
+.{
+    .name = .dvui_md3,
+    .version = "0.0.1",
+    .dependencies = .{
+        .dvui = .{
+            .url = "git+https://github.com/david-vanderson/dvui?ref=main#4a4f2889507877924c110c7a927ae5f7b9fb7106",
+            .hash = "dvui-0.6.0-dev-AQFJmXs6BAFBJJYVFTd79LHGfZD_62joxjxDQfefa-C7",
+            .lazy = true,
+        },
+    },
+    .minimum_zig_version = "0.17.1",
+    .paths = .{ "build.zig", "build.zig.zon", "src", "examples", "licenses" },
+    .fingerprint = 0x1cd695459528d30e,
+}
