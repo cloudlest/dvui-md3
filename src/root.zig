@@ -173,3 +173,11 @@ pub const snackbar = snackbars.snackbar;
 test {
     _ = snackbars;
 }
+
+const tooltips = @import("widgets/tooltip.zig");
+pub const Tooltip = tooltips.Tooltip;
+pub const tooltip = tooltips.tooltip;
+
+test {
+    _ = tooltips;
+}

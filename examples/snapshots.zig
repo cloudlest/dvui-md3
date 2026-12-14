@@ -115,3 +115,7 @@ test "menus" {
 test "snackbars" {
     try @import("Sheet.zig").grid("snackbars", @import("snackbar_snapshots.zig"), 320, 144);
 }
+
+test "tooltips" {
+    try @import("Sheet.zig").grid("tooltips", @import("tooltip_snapshots.zig"), 288, 216);
+}
