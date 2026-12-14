@@ -1,0 +1,3 @@
+The Zig color algorithms and reference vectors in src/color are adapted from
+Material Color Utilities (e7dd2e6), Copyright Google LLC, under the Apache
+License 2.0. See material-color-utilities.txt.
