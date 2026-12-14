@@ -33,8 +33,27 @@ pub fn render() !void {
         if (i == 4) try click("medium");
         if (i == 5) try click("standard");
         try std.testing.expectEqual(i == 2 or i == 3, md3.currentTheme().dark);
+        if (i == 2) try click("window-maximize");
+        if (i == 4) try click("window-restore");
+        try std.testing.expectEqual(i == 2 or i == 3, gallery.maximized);
         try t.snapshot(@src(), frame, .{ .path = "gallery-" ++ name });
     }
+    try click("window-minimize");
+    try std.testing.expectEqual(.minimize, gallery.window_action);
+    try click("window-close");
+    try std.testing.expectEqual(.close, gallery.window_action);
+    try click("window-settings");
+    try std.testing.expect(gallery.settings_open);
+    try click("controls-left");
+    try std.testing.expect(gallery.controls_left);
+    const close = try dvui.testing.tagGet("window-close");
+    try std.testing.expect(close.rect.x < 48);
+    try dvui.testing.moveTo("window-close");
+    try dvui.testing.settle(frame);
+    try std.testing.expect(!gallery.draggable);
+    _ = try t.window.addEventMouseMotion(.{ .pt = .{ .x = 380, .y = 24 } });
+    try dvui.testing.settle(frame);
+    try std.testing.expect(gallery.draggable);
     try std.testing.expectEqual(0x008675, gallery.appearance.seed);
     try click("Red");
     try std.testing.expect(gallery.appearance.seed > 0x00ffff);
@@ -66,4 +85,20 @@ pub fn render() !void {
     try dvui.testing.pressKey(.escape, .none);
     try dvui.testing.settle(frame);
     try std.testing.expect(!gallery.drawer_open);
+}
+
+test "gallery title stays fixed while the component canvas scrolls" {
+    var t = try dvui.testing.init(.{ .window_size = .{ .w = 620, .h = 460 } });
+    defer t.deinit();
+    gallery = .{};
+    try dvui.testing.settle(frame);
+    const title = (try dvui.testing.tagGet("title-bar")).rect;
+    const before = (try dvui.testing.tagGet("Actions")).rect;
+    _ = try t.window.addEventMouseMotion(.{ .pt = .{ .x = 250, .y = 260 } });
+    _ = try t.window.addEventMouseWheel(-100, .vertical, null);
+    try dvui.testing.settle(frame);
+    try std.testing.expect((try dvui.testing.tagGet("Actions")).rect.y < before.y);
+    try std.testing.expectEqual(title, (try dvui.testing.tagGet("title-bar")).rect);
+    try click("window-minimize");
+    try std.testing.expectEqual(.minimize, gallery.window_action);
 }

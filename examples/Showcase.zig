@@ -8,7 +8,8 @@ const icons = dvui.entypo;
 const color = design.color;
 const Source = std.builtin.SourceLocation;
 
-pub const size = dvui.Size{ .w = 1120, .h = 804 };
+const canvas_size = dvui.Size{ .w = 1120, .h = 804 };
+pub const size = dvui.Size{ .w = canvas_size.w, .h = canvas_size.h + 48 };
 const seeds = [_]u24{ 0x6750a4, 0x00639b, 0x008675, 0xb34600, 0x9e275c };
 const pages = [_]md3.Destination{
     .{ .label = "Actions", .tag = "Actions", .icon = glyph("Actions", icons.mouse_pointer) },
@@ -43,6 +44,11 @@ const Appearance = struct {
 };
 
 appearance: Appearance = .{},
+maximized: bool = false,
+controls_left: bool = false,
+settings_open: bool = false,
+window_action: md3.TitleBar.Action = .none,
+draggable: bool = false,
 applied: ?Appearance = null,
 hex: [6]u8 = "6750A4".*,
 page: usize = 0,
@@ -139,10 +145,74 @@ fn parseSeed(hex: [6]u8) ?u24 {
     return std.fmt.parseInt(u24, &hex, 16) catch unreachable;
 }
 
+fn windowBar(self: *Showcase) void {
+    const message = if (self.draggable) "Draggable area" else switch (self.window_action) {
+        .none => "Window controls preview",
+        .minimize => "Minimize simulated",
+        .maximize => "Maximize simulated",
+        .restore => "Restore simulated",
+        .close => "Close simulated",
+    };
+    const show_center = dvui.windowRect().w >= 720;
+    const title = if (show_center or self.window_action == .none) "Material 3 for DVUI" else message;
+    const bar = md3.titleBarBegin(@src(), title, .{
+        .icon = glyph("Material", icons.flower),
+        .divider = true,
+        .maximized = self.maximized,
+        .controls = if (self.controls_left) .left else .right,
+        .gestures = true,
+        .minimize = .{ .tag = "window-minimize" },
+        .maximize = .{ .tag = "window-maximize" },
+        .restore = .{ .tag = "window-restore" },
+        .close = .{ .tag = "window-close" },
+        .center_width = if (show_center) 208 else 0,
+        .trailing_width = 48,
+    }, .{ .tag = "title-bar" });
+    if (show_center) {
+        const slot = bar.center();
+        defer slot.deinit();
+        const c = design.colors();
+        const ink = if (self.draggable) c.primary else c.on_surface_variant;
+        design.label(dvui.parentGet().data().contentRectScale(), .label_medium, message, ink, true);
+    }
+    if (bar.slots.trailing.w > 0) {
+        const slot = bar.trailing();
+        defer slot.deinit();
+        const settings = glyph("Window settings", icons.cog);
+        if (md3.iconButton(@src(), settings, .{}, .{ .tag = "window-settings" })) self.settings_open = true;
+    }
+    const result = bar.end();
+    const draggable = result.draggableAt(dvui.currentWindow().mouse_pt);
+    if (draggable != self.draggable or result.action != .none) dvui.refresh(null, @src(), null);
+    self.draggable = draggable;
+    if (result.action != .none) self.window_action = result.action;
+    switch (result.action) {
+        .maximize => self.maximized = true,
+        .restore => self.maximized = false,
+        else => {},
+    }
+    if (self.settings_open) {
+        const anchor = dvui.tagGet("window-settings") orelse return;
+        const choices = [_]md3.MenuItem{
+            .{ .label = "Controls on the right", .tag = "controls-right" },
+            .{ .label = "Controls on the left", .tag = "controls-left" },
+        };
+        const menu = md3.Menu{ .anchor = anchor.rect, .selected = @intFromBool(self.controls_left), .focus_first = true };
+        switch (md3.menu(@src(), &choices, menu, .{})) {
+            .dismiss => self.settings_open = false,
+            .chosen => |index| {
+                self.settings_open = false;
+                self.controls_left = index == 1;
+            },
+            .none => {},
+        }
+    }
+}
+
 fn toolbar(self: *Showcase) void {
     const c = design.colors();
-    design.icon(region(32, 32, 32, 32), glyph("Material", icons.flower), color(c.primary));
-    caption(76, 34, .title_large, "Material 3", c.on_surface);
+    design.icon(region(32, 32, 32, 32), glyph("Theme", icons.palette), color(c.primary));
+    caption(76, 34, .title_large, "Appearance", c.on_surface);
     for (seeds, 0..) |seed, i| {
         const x = 238 + 40 * @as(f32, @floatFromInt(i));
         const options = at(x, 28, 40, 40).override(.{ .id_extra = i, .tag = if (i == 2) "teal" else null });
@@ -183,9 +253,10 @@ pub fn draw(self: *Showcase) void {
     self.applyTheme();
     const c = design.colors();
     design.fill(dvui.windowRectScale(), 0, color(c.surface));
+    self.windowBar();
     const scroll = dvui.scrollArea(@src(), .{ .horizontal = .auto }, .{ .expand = .both, .background = false });
     defer scroll.deinit();
-    const canvas = dvui.box(@src(), .{}, .{ .min_size_content = size, .gravity_x = 0.5 });
+    const canvas = dvui.box(@src(), .{}, .{ .min_size_content = canvas_size, .gravity_x = 0.5 });
     defer canvas.deinit();
     self.toolbar();
     const nav = md3.Navigation{ .headline = "Components" };
