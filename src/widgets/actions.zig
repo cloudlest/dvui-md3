@@ -2,6 +2,7 @@ const std = @import("std");
 const dvui = @import("dvui");
 const theme = @import("../theme.zig");
 const control = @import("control.zig");
+const Control = @import("../design.zig").Control;
 const Role = @import("../tokens/typography.zig").Role;
 const shape = @import("../tokens/shape.zig");
 const Icon = control.Icon;
@@ -75,13 +76,16 @@ pub fn button(src: Source, label: []const u8, config: Button, opts: dvui.Options
         .opposite = if (!plain) 24 else if (config.icon == null) 12 else 16,
         .trailing = config.trailing,
     };
-    var wd = control.begin(src, .{ .w = @max(64, content.width()), .h = 40 }, label, opts);
-    defer control.end(&wd);
-    const state = control.interact(&wd, config.disabled);
-    const rs = wd.contentRectScale();
-    const tint = config.paint(state).draw(rs, 20, state, config.disabled);
+    var item = Control.init(src, .{
+        .size = .{ .w = @max(64, content.width()), .h = 48 },
+        .label = label,
+        .disabled = config.disabled,
+    }, opts);
+    defer item.deinit();
+    const rs = control.centered(item.area, item.area.r.w / item.area.s, 40);
+    const tint = config.paint(item.state).draw(rs, 20, item.state, config.disabled);
     content.draw(rs, tint);
-    return state.clicked;
+    return item.state.clicked;
 }
 
 pub const IconButton = struct {
@@ -113,13 +117,17 @@ pub const IconButton = struct {
 };
 
 pub fn iconButton(src: Source, glyph: Icon, config: IconButton, opts: dvui.Options) bool {
-    var wd = control.begin(src, .{ .w = 40, .h = 40 }, glyph.name, opts);
-    defer control.end(&wd);
-    const state = control.interact(&wd, config.disabled);
-    const rs = wd.contentRectScale();
-    const tint = config.paint().draw(rs, 20, state, config.disabled);
-    control.icon(rs.rectToRectScale(.{ .x = 8, .y = 8, .w = 24, .h = 24 }), glyph, tint);
-    return state.clicked;
+    var item = Control.init(src, .{
+        .size = .all(48),
+        .label = glyph.name,
+        .selected = config.selected,
+        .disabled = config.disabled,
+    }, opts);
+    defer item.deinit();
+    const rs = control.centered(item.area, 40, 40);
+    const tint = config.paint().draw(rs, 20, item.state, config.disabled);
+    control.icon(control.centered(rs, 24, 24), glyph, tint);
+    return item.state.clicked;
 }
 
 pub const Fab = struct {
@@ -159,15 +167,17 @@ pub fn fab(src: Source, glyph: Icon, config: Fab, opts: dvui.Options) bool {
         .regular => shape.large,
         .large => shape.extra_large,
     };
-    var wd = control.begin(src, .{ .w = size, .h = size }, glyph.name, opts);
-    defer control.end(&wd);
-    const state = control.interact(&wd, config.disabled);
-    const rs = wd.contentRectScale();
-    const tint = config.paint(state).draw(rs, radius, state, config.disabled);
+    var item = Control.init(src, .{
+        .size = .all(@max(48, size)),
+        .label = glyph.name,
+        .disabled = config.disabled,
+    }, opts);
+    defer item.deinit();
+    const rs = control.centered(item.area, size, size);
+    const tint = config.paint(item.state).draw(rs, radius, item.state, config.disabled);
     const side: f32 = if (config.size == .large) 36 else 24;
-    const inset = (size - side) / 2;
-    control.icon(rs.rectToRectScale(.{ .x = inset, .y = inset, .w = side, .h = side }), glyph, tint);
-    return state.clicked;
+    control.icon(control.centered(rs, side, side), glyph, tint);
+    return item.state.clicked;
 }
 
 pub fn extendedFab(src: Source, label: []const u8, glyph: ?Icon, config: Fab, opts: dvui.Options) bool {
@@ -180,13 +190,16 @@ pub fn extendedFab(src: Source, label: []const u8, glyph: ?Icon, config: Fab, op
         .inset = if (glyph == null) 20 else 16,
         .opposite = 20,
     };
-    var wd = control.begin(src, .{ .w = @max(80, content.width()), .h = 56 }, label, opts);
-    defer control.end(&wd);
-    const state = control.interact(&wd, config.disabled);
-    const rs = wd.contentRectScale();
-    const tint = config.paint(state).draw(rs, shape.large, state, config.disabled);
+    var item = Control.init(src, .{
+        .size = .{ .w = @max(80, content.width()), .h = 56 },
+        .label = label,
+        .disabled = config.disabled,
+    }, opts);
+    defer item.deinit();
+    const rs = control.centered(item.area, item.area.r.w / item.area.s, 56);
+    const tint = config.paint(item.state).draw(rs, shape.large, item.state, config.disabled);
     content.draw(rs, tint);
-    return state.clicked;
+    return item.state.clicked;
 }
 
 test "pointer capture, tab focus and keyboard activation skip disabled buttons" {
@@ -202,6 +215,7 @@ test "pointer capture, tab focus and keyboard activation skip disabled buttons" 
     var t = try dvui.testing.init(.{});
     defer t.deinit();
     try dvui.testing.settle(Scene.frame);
+    try std.testing.expectEqual(48 * dvui.windowNaturalScale(), (try dvui.testing.tagGet("save")).rect.h);
     try dvui.testing.pressKey(.tab, .none);
     try dvui.testing.settle(Scene.frame);
     try dvui.testing.expectFocused("save");

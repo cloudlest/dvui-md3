@@ -127,3 +127,7 @@ test "modal drawer" {
 test "gallery" {
     try @import("gallery_snapshots.zig").render();
 }
+
+test "additional actions" {
+    try @import("variant_snapshots.zig").render();
+}
