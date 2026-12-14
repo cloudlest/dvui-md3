@@ -130,3 +130,12 @@ pub const Navigation = navigation.Navigation;
 pub const navigationBar = navigation.navigationBar;
 pub const navigationRail = navigation.navigationRail;
 pub const navigationDrawer = navigation.navigationDrawer;
+
+pub const IconAction = @import("widgets/content.zig").IconAction;
+const app_bar = @import("widgets/app_bar.zig");
+pub const TopAppBar = app_bar.TopAppBar;
+pub const topAppBar = app_bar.topAppBar;
+
+test {
+    _ = app_bar;
+}

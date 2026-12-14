@@ -88,3 +88,7 @@ test "tabs" {
 test "navigation" {
     try @import("navigation_snapshots.zig").render();
 }
+
+test "app bars" {
+    try @import("app_bar_snapshots.zig").render();
+}
