@@ -53,10 +53,9 @@ fn outlinedBorder(rs: dvui.RectScale, ink: dvui.Color, width: f32, gap: f32) voi
     }
 }
 
-fn decorate(entry: *dvui.TextEntryWidget, config: TextField, hovered: bool) void {
+fn decorate(rs: dvui.RectScale, entry: *dvui.TextEntryWidget, config: TextField, hovered: bool) void {
     const c = theme.currentTheme().colors;
     const wd = entry.data();
-    const rs = wd.borderRectScale();
     const width = rs.r.w / rs.s;
     const focused = wd.id == dvui.focusedWidgetId() and !config.disabled;
     const lifted = focused or entry.len > 0;
@@ -134,13 +133,16 @@ pub fn textField(src: control.Source, buffer: []u8, config: TextField, opts: dvu
     defer box.deinit();
     const width = box.data().contentRect().w;
     const top: f32 = if (config.style == .filled and config.label.len != 0) 36 else 28;
-    const padding = dvui.Rect{ .x = config.start(), .w = config.end(), .y = top - font.textHeight() / 2 };
+    const field = box.data().contentRectScale().rectToRectScale(.{ .w = width, .h = 56 });
+    // TextEntry scrolls its padding with the text. Keep icon slots outside that viewport and leave room inside for the caret.
+    const padding = dvui.Rect{ .x = 2, .w = 2, .y = top - font.textHeight() / 2 };
+    const editor_width = @max(1, width - config.start() - config.end() + padding.x + padding.w);
     const ink = color(c.on_surface);
     // TextEntry uses the local focus color for its border and the window focus color for its caret.
     var editor_theme = dvui.themeGet();
     editor_theme.focus.a = 0;
     const editor_opts = dvui.Options{
-        .rect = .{ .w = width, .h = 56 },
+        .rect = .{ .x = config.start() - padding.x, .w = editor_width, .h = 56 },
         .tag = opts.tag,
         .label = .{ .text = config.label },
         .tab_index = if (config.disabled) 0 else opts.tab_index,
@@ -164,14 +166,22 @@ pub fn textField(src: control.Source, buffer: []u8, config: TextField, opts: dvu
         if (dvui.captured(entry.textLayout.data().id)) dvui.captureMouse(null, 0);
         if (entry.data().accesskit_node()) |node| dvui.AccessKit.nodeSetDisabled(node);
     } else {
+        dvui.clipSet(entry.prevClip);
         for (dvui.events()) |*event| {
-            if (event.evt != .mouse or event.evt.mouse.action != .position) continue;
-            hovered = dvui.eventMatchSimple(event, entry.data());
+            if (event.evt != .mouse) continue;
+            if (!dvui.eventMatch(event, .{ .id = entry.data().id, .r = field.r })) continue;
+            const mouse = event.evt.mouse;
+            if (mouse.action == .position) hovered = true;
+            if (mouse.action == .focus and !entry.data().rectScale().r.contains(mouse.p)) {
+                event.handle(@src(), entry.data());
+                dvui.focusWidget(entry.data().id, null, event.num);
+            }
         }
+        _ = dvui.clip(entry.data().rectScale().r);
         entry.processEvents();
     }
     dvui.clipSet(entry.prevClip);
-    decorate(&entry, config, hovered);
+    decorate(field, &entry, config, hovered);
     entry.draw();
     return .{ .changed = entry.text_changed, .submitted = entry.enter_pressed };
 }
