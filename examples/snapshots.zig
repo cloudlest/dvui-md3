@@ -72,3 +72,7 @@ test "chips" {
 test "segments" {
     try @import("segment_snapshots.zig").render();
 }
+
+test "fields" {
+    try @import("field_snapshots.zig").render();
+}

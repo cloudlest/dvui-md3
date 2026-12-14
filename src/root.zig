@@ -99,3 +99,11 @@ pub const segmentedButton = segments.segmentedButton;
 test {
     _ = segments;
 }
+
+const fields = @import("widgets/text_field.zig");
+pub const TextField = fields.TextField;
+pub const textField = fields.textField;
+
+test {
+    _ = fields;
+}

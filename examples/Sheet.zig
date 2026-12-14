@@ -63,7 +63,15 @@ pub fn interact(frame: dvui.App.frameFunction, tag: []const u8, state: State) !v
     }
     try dvui.testing.settle(frame);
     if (state == .focused) try dvui.testing.expectFocused(tag);
-    if (state == .pressed) try std.testing.expect(dvui.captured((try dvui.testing.tagGet(tag)).id));
+    if (state == .pressed) {
+        const target = try dvui.testing.tagGet(tag);
+        if (!dvui.captured(target.id)) {
+            // TextEntry keeps focus while its nested TextLayout captures the pointer for selection.
+            try dvui.testing.expectFocused(tag);
+            const captured_pointer = dvui.captureMouseGet(.left) orelse return error.MissingCapture;
+            try std.testing.expect(captured_pointer.rect.contains(target.rect.center()));
+        }
+    }
 }
 
 pub fn capture(self: *Sheet, frame: dvui.App.frameFunction, rect: dvui.Rect.Physical, x: f32, y: f32) !void {
@@ -115,12 +123,13 @@ pub fn grid(comptime name: []const u8, comptime Sample: type, width: f32, height
     const Grid = struct {
         var sheet: Sheet = .{};
         var index: usize = 0;
+        var cell_id: usize = 0;
         var disabled: bool = false;
         var column_width: f32 = 0;
 
         fn sample() !dvui.App.Result {
             background();
-            const opts = dvui.Options{ .tag = "target", .gravity_x = 0.5, .gravity_y = 0.5 };
+            const opts = dvui.Options{ .tag = "target", .id_extra = cell_id, .gravity_x = 0.5, .gravity_y = 0.5 };
             Sample.draw(index, disabled, opts);
             return .ok;
         }
@@ -145,6 +154,7 @@ pub fn grid(comptime name: []const u8, comptime Sample: type, width: f32, height
             const y = 32 + @as(f32, @floatFromInt(i)) * height;
             for (states, 0..) |state, j| {
                 Grid.disabled = state == .disabled;
+                Grid.cell_id += 1;
                 const x = @as(f32, @floatFromInt(j)) * width;
                 try Grid.sheet.record(Grid.sample, state, rect, x, y);
             }
