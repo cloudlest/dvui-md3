@@ -44,7 +44,7 @@ const Appearance = struct {
 
 appearance: Appearance = .{},
 applied: ?Appearance = null,
-hex: [7]u8 = "6750A4".* ++ .{0},
+hex: [6]u8 = "6750A4".*,
 page: usize = 0,
 disabled: bool = false,
 bookmarked: bool = true,
@@ -59,8 +59,11 @@ slider: f32 = 65,
 steps: f32 = 40,
 single: usize = 0,
 multiple: [3]bool = .{ true, false, true },
+segment_style: usize = 0,
 fields: [4][80]u8 = .{ @splat(0), buffer("avery@"), buffer("Málaga"), buffer("Coral") },
 filters: [2]bool = .{ true, false },
+recipients: [2]bool = .{ false, true },
+drag_chip: bool = false,
 removed: [2]bool = @splat(false),
 folder: usize = 0,
 menu_open: bool = false,
@@ -68,6 +71,7 @@ drawer_open: bool = false,
 destination: usize = 0,
 labels: bool = true,
 bar_style: usize = 0,
+tab_style: usize = 0,
 scrolled: bool = true,
 dialog: enum { none, basic, full } = .none,
 notice: ?[]const u8 = null,
@@ -126,7 +130,13 @@ fn applyTheme(self: *Showcase) void {
 fn setSeed(self: *Showcase, seed: u24) void {
     self.appearance.seed = seed;
     _ = std.fmt.bufPrint(&self.hex, "{X:0>6}", .{seed}) catch unreachable;
-    self.hex[6] = 0;
+}
+
+fn parseSeed(hex: [6]u8) ?u24 {
+    for (hex) |digit| {
+        if (!std.ascii.isHex(digit)) return null;
+    }
+    return std.fmt.parseInt(u24, &hex, 16) catch unreachable;
 }
 
 fn toolbar(self: *Showcase) void {
@@ -145,15 +155,16 @@ fn toolbar(self: *Showcase) void {
         if (swatch.state.focused or swatch.state.state == .hovered) design.focusRing(circle, 15);
         if (swatch.state.clicked) self.setSeed(seed);
     }
-    const text = std.mem.sliceTo(&self.hex, 0);
-    const parsed = if (text.len == 6) std.fmt.parseInt(u24, text, 16) catch null else null;
     const field = md3.TextField{
         .style = .outlined,
         .label = "Seed hex",
-        .error_text = if (parsed == null) "Use six digits" else null,
+        .error_text = if (parseSeed(self.hex) == null) "Use six digits" else null,
     };
-    _ = md3.textField(@src(), &self.hex, field, tagged("seed", at(454, 20, 120, 76)));
-    if (parsed) |seed| self.appearance.seed = seed;
+    const edit = md3.textField(@src(), &self.hex, field, tagged("seed", at(454, 20, 120, 76)));
+    if (edit.changed) {
+        if (parseSeed(self.hex)) |seed| self.appearance.seed = seed;
+        dvui.refresh(null, @src(), null);
+    }
     const levels = [_]md3.Segment{
         .{ .label = "Standard", .tag = "standard" },
         .{ .label = "Medium", .tag = "medium" },
@@ -241,11 +252,11 @@ fn actions(self: *Showcase) void {
     for (styles, 0..) |style, i| {
         const x = 68 * @as(f32, @floatFromInt(i));
         const simple = md3.IconButton{ .style = style, .disabled = self.disabled };
-        const opts = at(x, 232, 40, 40).override(.{ .id_extra = i });
+        const opts = at(x, 228, 48, 48).override(.{ .id_extra = i });
         if (md3.iconButton(@src(), pencil, simple, opts)) self.note("Edit");
         const selected = self.icons_selected[i];
         const config = md3.IconButton{ .style = style, .disabled = self.disabled, .selected = selected };
-        const toggle = at(x + 416, 232, 40, 40).override(.{ .id_extra = i });
+        const toggle = at(x + 416, 228, 48, 48).override(.{ .id_extra = i });
         const heart = glyph("Favorite", if (selected) icons.heart else icons.heart_outlined);
         if (md3.iconButton(@src(), heart, config, toggle)) self.icons_selected[i] = !selected;
     }
@@ -300,6 +311,16 @@ fn surfaces(self: *Showcase) void {
     md3.divider(@src(), .{ .start = 16, .end = 16 }, at(0, 566, 784, 1).override(.{ .expand = .none }));
 }
 
+fn contentPicker(src: Source, selected: *usize, y: f32) void {
+    const modes = [_]md3.Segment{
+        .{ .label = "Both" },
+        .{ .label = "Text", .tag = "text-only" },
+        .{ .label = "Icons", .tag = "icons-only" },
+    };
+    const config = md3.SegmentedButton{ .selection = .{ .single = selected }, .show_check = false };
+    _ = md3.segmentedButton(src, &modes, config, at(476, y, 308, 48));
+}
+
 fn selection(self: *Showcase) void {
     const c = design.colors();
     section(68, "Checkboxes, radio buttons and switches");
@@ -320,12 +341,25 @@ fn selection(self: *Showcase) void {
     _ = md3.slider(@src(), &self.steps, steps, at(408, 272, 360, 48));
     caption(24, 328, .body_small, "Continuous", c.on_surface_variant);
     caption(432, 328, .body_small, "Discrete", c.on_surface_variant);
-    section(392, "Segmented buttons");
-    const days = [_]md3.Segment{ .{ .label = "Day" }, .{ .label = "Week" }, .{ .label = "Month" } };
-    const single = md3.SegmentedButton{ .selection = .{ .single = &self.single }, .disabled = self.disabled };
-    _ = md3.segmentedButton(@src(), &days, single, at(0, 446, 334, 48));
-    const multiple = md3.SegmentedButton{ .selection = .{ .multiple = &self.multiple }, .disabled = self.disabled };
-    _ = md3.segmentedButton(@src(), &days, multiple, at(410, 446, 334, 48));
+    caption(0, 392, .title_medium, "Segmented buttons", c.primary);
+    contentPicker(@src(), &self.segment_style, 380);
+    var days = [_]md3.Segment{
+        .{ .label = "Day", .icon = glyph("Day", icons.list) },
+        .{ .label = "Week", .icon = glyph("Week", icons.grid) },
+        .{ .label = "Month", .icon = glyph("Month", icons.calendar) },
+    };
+    for (&days) |*day| {
+        if (self.segment_style == 1) day.icon = null;
+        day.icon_only = self.segment_style == 2;
+    }
+    var config = md3.SegmentedButton{
+        .selection = .{ .single = &self.single },
+        .show_check = self.segment_style != 2,
+        .disabled = self.disabled,
+    };
+    _ = md3.segmentedButton(@src(), &days, config, at(0, 446, 334, 48));
+    config.selection = .{ .multiple = &self.multiple };
+    _ = md3.segmentedButton(@src(), &days, config, at(410, 446, 334, 48));
     caption(0, 514, .body_small, "Single selection", c.on_surface_variant);
     caption(410, 514, .body_small, "Multiple selection", c.on_surface_variant);
 }
@@ -351,6 +385,8 @@ fn fieldsAndChips(self: *Showcase) void {
         _ = md3.textField(@src(), bytes, config, at(x, y, 360, 76).override(.{ .id_extra = i }));
     }
     section(314, "Chips");
+    _ = md3.switchButton(@src(), &self.drag_chip, .{}, at(548, 364, 52, 48));
+    caption(616, 378, .label_large, "Drag input chips", design.colors().on_surface);
     for (0..2) |i| {
         const y: f32 = if (i == 0) 364 else 428;
         const group = dvui.box(@src(), .{ .dir = .horizontal }, at(0, y, 784, 48).override(.{ .id_extra = i }));
@@ -364,6 +400,8 @@ fn fieldsAndChips(self: *Showcase) void {
         if (md3.chip(@src(), "Reply later", suggestion, spaced) == .activate) self.note("Reply scheduled");
         const input = md3.Chip{
             .style = .input,
+            .selected = self.recipients[i],
+            .dragged = self.drag_chip,
             .removable = true,
             .avatar = elevated,
             .leading = glyph("Avery", icons.user),
@@ -372,7 +410,7 @@ fn fieldsAndChips(self: *Showcase) void {
         if (self.removed[i]) {
             if (md3.button(@src(), "Restore", .{ .style = .text }, spaced)) self.removed[i] = false;
         } else switch (md3.chip(@src(), "Avery", input, spaced)) {
-            .activate => self.note("Avery"),
+            .activate => self.recipients[i] = !self.recipients[i],
             .remove => self.removed[i] = true,
             .none => {},
         }
@@ -410,9 +448,17 @@ fn navigation(self: *Showcase) void {
     }
     const nav = md3.Navigation{ .disabled = self.disabled, .show_labels = self.labels };
     _ = md3.navigationRail(@src(), &destinations, &self.destination, nav, at(0, 316, 80, 260));
-    _ = md3.tabs(@src(), &destinations, &self.destination, .{ .disabled = self.disabled }, at(112, 316, 672, 64));
-    const secondary = md3.Tabs{ .style = .secondary, .disabled = self.disabled };
-    _ = md3.tabs(@src(), &destinations, &self.destination, secondary, at(112, 400, 672, 48));
+    caption(312, 10, .label_large, "Tab content", c.on_surface_variant);
+    contentPicker(@src(), &self.tab_style, -4);
+    var items = destinations;
+    if (self.tab_style == 1) {
+        for (&items) |*item| item.icon = null;
+    }
+    var tabs = md3.Tabs{ .disabled = self.disabled, .icon_only = self.tab_style == 2 };
+    const height: f32 = if (self.tab_style == 0) 64 else 48;
+    _ = md3.tabs(@src(), &items, &self.destination, tabs, at(112, 316, 672, height));
+    tabs.style = .secondary;
+    _ = md3.tabs(@src(), &items, &self.destination, tabs, at(112, 400, 672, 48));
     _ = md3.navigationBar(@src(), &destinations, &self.destination, nav, at(112, 496, 672, 80));
     const drawer = md3.Navigation{ .headline = "Workspace", .modal_open = &self.drawer_open };
     _ = md3.navigationDrawer(@src(), &destinations, &self.destination, drawer, .{});
@@ -447,8 +493,8 @@ fn feedback(self: *Showcase) void {
     }
     section(204, "Tooltips and badges");
     const hint = md3.IconButton{ .style = .tonal, .disabled = self.disabled };
-    _ = md3.iconButton(@src(), pencil, hint, tagged("plain", at(0, 256, 40, 40)));
-    _ = md3.iconButton(@src(), mail, hint, tagged("rich", at(72, 256, 40, 40)));
+    _ = md3.iconButton(@src(), pencil, hint, tagged("plain", at(0, 252, 48, 48)));
+    _ = md3.iconButton(@src(), mail, hint, tagged("rich", at(72, 252, 48, 48)));
     caption(136, 266, .body_medium, "Hover or focus these icons", c.on_surface_variant);
     for ([_]?[]const u8{ null, "3", "99+" }, 0..) |label, i| {
         const x = 520 + @as(f32, @floatFromInt(i)) * 88;
