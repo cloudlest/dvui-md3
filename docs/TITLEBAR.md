@@ -103,4 +103,10 @@ Points and deltas are physical pixels. The first delta includes movement from th
 
 Two nearby clicks from the same pointer within 500 ms produce `.double_click`. A visible, enabled resize control also yields `.maximize` or `.restore` in `result.action`. Dispatch that action once. The gesture is available for observation even when resizing is disabled.
 
-Run `zig build gallery` for a working example. The gear menu moves the controls, the title bar reports simulated requests, and hovering over draggable space changes the status. See [Showcase.zig](../examples/Showcase.zig) for the complete frame.
+## SDL3 gallery
+
+Run `zig build gallery` to try the native integration. Drag the title or the empty space beside it to move the window. Drag an edge or corner to resize. The gear menu changes which side holds the controls. **Close exits the gallery.**
+
+[gallery.zig](../examples/gallery.zig) registers an SDL3 hit test before removing the system decorations. If either operation fails, the gallery keeps the system frame and omits the custom bar. The callback uses the last frame's geometry and converts SDL window coordinates to physical pixels independently of DVUI zoom. An open modal or a captured pointer suspends native hit testing. Maximized windows have no resize border. The desktop handles title area gestures, including double-click behavior where supported.
+
+[Showcase.zig](../examples/Showcase.zig) draws the bar from the host's focus and maximize flags. The SDL3 host dispatches the requested action and reads the updated flags on subsequent frames. Only the headless gallery tests simulate the window state.

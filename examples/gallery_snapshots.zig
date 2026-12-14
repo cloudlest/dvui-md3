@@ -3,10 +3,19 @@ const md3 = @import("md3");
 const dvui = md3.dvui;
 const Showcase = @import("Showcase.zig");
 var gallery: Showcase = .{};
+var state: Showcase.WindowState = .{};
+var last_action: md3.TitleBar.Action = .none;
+var title_bar: md3.TitleBar.Result = undefined;
 
 fn frame() !dvui.App.Result {
     dvui.cursorSet(.arrow);
-    gallery.draw();
+    title_bar = gallery.draw(state).?;
+    if (title_bar.action != .none) last_action = title_bar.action;
+    switch (title_bar.action) {
+        .maximize => state.maximized = true,
+        .restore => state.maximized = false,
+        else => {},
+    }
     return .ok;
 }
 
@@ -23,6 +32,8 @@ pub fn render() !void {
     defer dvui.reduce_motion = previous;
     dvui.reduce_motion = true;
     gallery = .{};
+    state = .{};
+    last_action = .none;
     try dvui.testing.settle(frame);
     inline for (.{ "Actions", "Surfaces", "Selection", "Fields", "Navigation", "Feedback", "Tokens" }, 0..) |name, i| {
         try click(name);
@@ -35,13 +46,13 @@ pub fn render() !void {
         try std.testing.expectEqual(i == 2 or i == 3, md3.currentTheme().dark);
         if (i == 2) try click("window-maximize");
         if (i == 4) try click("window-restore");
-        try std.testing.expectEqual(i == 2 or i == 3, gallery.maximized);
+        try std.testing.expectEqual(i == 2 or i == 3, state.maximized);
         try t.snapshot(@src(), frame, .{ .path = "gallery-" ++ name });
     }
     try click("window-minimize");
-    try std.testing.expectEqual(.minimize, gallery.window_action);
+    try std.testing.expectEqual(.minimize, last_action);
     try click("window-close");
-    try std.testing.expectEqual(.close, gallery.window_action);
+    try std.testing.expectEqual(.close, last_action);
     try click("window-settings");
     try std.testing.expect(gallery.settings_open);
     try click("controls-left");
@@ -50,10 +61,10 @@ pub fn render() !void {
     try std.testing.expect(close.rect.x < 48);
     try dvui.testing.moveTo("window-close");
     try dvui.testing.settle(frame);
-    try std.testing.expect(!gallery.draggable);
+    try std.testing.expect(!title_bar.draggableAt(t.window.mouse_pt));
     _ = try t.window.addEventMouseMotion(.{ .pt = .{ .x = 380, .y = 24 } });
     try dvui.testing.settle(frame);
-    try std.testing.expect(gallery.draggable);
+    try std.testing.expect(title_bar.draggableAt(t.window.mouse_pt));
     try std.testing.expectEqual(0x008675, gallery.appearance.seed);
     try click("Red");
     try std.testing.expect(gallery.appearance.seed > 0x00ffff);
@@ -91,6 +102,8 @@ test "gallery title stays fixed while the component canvas scrolls" {
     var t = try dvui.testing.init(.{ .window_size = .{ .w = 620, .h = 460 } });
     defer t.deinit();
     gallery = .{};
+    state = .{};
+    last_action = .none;
     try dvui.testing.settle(frame);
     const title = (try dvui.testing.tagGet("title-bar")).rect;
     const before = (try dvui.testing.tagGet("Actions")).rect;
@@ -100,5 +113,19 @@ test "gallery title stays fixed while the component canvas scrolls" {
     try std.testing.expect((try dvui.testing.tagGet("Actions")).rect.y < before.y);
     try std.testing.expectEqual(title, (try dvui.testing.tagGet("title-bar")).rect);
     try click("window-minimize");
-    try std.testing.expectEqual(.minimize, gallery.window_action);
+    try std.testing.expectEqual(.minimize, last_action);
+}
+
+test "gallery with system decorations omits custom window controls" {
+    var t = try dvui.testing.init(.{ .window_size = Showcase.size });
+    defer t.deinit();
+    dvui.cursorSet(.arrow);
+    gallery = .{};
+    try std.testing.expect(gallery.draw(null) == null);
+    try std.testing.expect(dvui.tagGet("title-bar") == null);
+    try std.testing.expect(dvui.tagGet("window-close") == null);
+}
+
+test {
+    _ = @import("gallery.zig");
 }
