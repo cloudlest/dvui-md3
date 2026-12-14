@@ -52,3 +52,7 @@ test "foundations" {
 test "actions" {
     try @import("action_snapshots.zig").render();
 }
+
+test "containers" {
+    try @import("container_snapshots.zig").render();
+}

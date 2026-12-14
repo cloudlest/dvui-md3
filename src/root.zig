@@ -49,3 +49,15 @@ pub const extendedFab = actions.extendedFab;
 test {
     _ = actions;
 }
+
+const containers = @import("widgets/containers.zig");
+pub const Surface = containers.Surface;
+pub const Card = containers.Card;
+pub const Divider = containers.Divider;
+pub const surface = containers.surface;
+pub const card = containers.card;
+pub const divider = containers.divider;
+
+test {
+    _ = containers;
+}
