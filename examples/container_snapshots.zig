@@ -43,6 +43,8 @@ fn draw() !dvui.App.Result {
         dvui.label(@src(), "Level {d}", .{i}, .{ .gravity_x = 0.5, .gravity_y = 0.5 });
     }
     md3.divider(@src(), .{ .start = 24, .end = 24 }, .{ .rect = .{ .y = 368 } });
+    const vertical = md3.Divider{ .vertical = true, .start = 8, .end = 8 };
+    md3.divider(@src(), vertical, .{ .expand = .none, .rect = .{ .x = 504, .y = 380, .w = 1, .h = 100 } });
     return .ok;
 }
 
