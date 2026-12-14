@@ -35,3 +35,17 @@ test {
     _ = Theme;
     _ = motion;
 }
+
+const actions = @import("widgets/actions.zig");
+pub const Icon = @import("widgets/control.zig").Icon;
+pub const Button = actions.Button;
+pub const IconButton = actions.IconButton;
+pub const Fab = actions.Fab;
+pub const button = actions.button;
+pub const iconButton = actions.iconButton;
+pub const fab = actions.fab;
+pub const extendedFab = actions.extendedFab;
+
+test {
+    _ = actions;
+}

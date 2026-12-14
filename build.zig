@@ -35,7 +35,8 @@ pub fn build(b: *std.Build) void {
     const graphics = sdl.module("dvui_sdl3");
     const md3 = b.createModule(.{ .root_source_file = b.path("src/root.zig") });
     md3.addImport("dvui", graphics);
-    const snapshots = b.addTest(.{ .root_module = example(b, "examples/snapshots.zig", graphics, md3) });
+    const filters = b.option([]const []const u8, "snapshot-filter", "Render matching snapshot groups") orelse &.{};
+    const snapshots = b.addTest(.{ .root_module = example(b, "examples/snapshots.zig", graphics, md3), .filters = filters });
     const render = b.addRunArtifact(snapshots);
     render.has_side_effects = true;
     render.setEnvironmentVariable("SDL_VIDEO_DRIVER", "offscreen");

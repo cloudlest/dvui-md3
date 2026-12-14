@@ -48,3 +48,7 @@ test "foundations" {
     try dvui.testing.settle(foundations.frame);
     try t.snapshot(@src(), foundations.frame, .{ .path = "tokens-dark-high" });
 }
+
+test "actions" {
+    try @import("action_snapshots.zig").render();
+}
