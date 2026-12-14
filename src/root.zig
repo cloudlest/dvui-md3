@@ -165,3 +165,11 @@ pub const dropdown = menus.dropdown;
 test {
     _ = menus;
 }
+
+const snackbars = @import("widgets/snackbar.zig");
+pub const Snackbar = snackbars.Snackbar;
+pub const snackbar = snackbars.snackbar;
+
+test {
+    _ = snackbars;
+}

@@ -111,3 +111,7 @@ test "custom widget" {
 test "menus" {
     try @import("menu_snapshots.zig").render();
 }
+
+test "snackbars" {
+    try @import("Sheet.zig").grid("snackbars", @import("snackbar_snapshots.zig"), 320, 144);
+}
