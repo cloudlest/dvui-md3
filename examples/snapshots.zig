@@ -80,3 +80,7 @@ test "fields" {
 test "indicators" {
     try @import("indicator_snapshots.zig").render();
 }
+
+test "tabs" {
+    try @import("tab_snapshots.zig").render();
+}

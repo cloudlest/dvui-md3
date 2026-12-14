@@ -116,3 +116,12 @@ pub const circularProgress = indicators.circularProgress;
 test {
     _ = indicators;
 }
+
+const navigation = @import("widgets/navigation.zig");
+pub const Destination = navigation.Destination;
+pub const Tabs = navigation.Tabs;
+pub const tabs = navigation.tabs;
+
+test {
+    _ = navigation;
+}
