@@ -7,9 +7,58 @@ const color = design.color;
 
 pub const TitleBar = struct {
     pub const Action = enum { none, minimize, maximize, restore, close };
+    pub const Motion = struct { point: dvui.Point.Physical, delta: dvui.Point.Physical };
+    pub const Gesture = union(enum) {
+        none,
+        drag_start: Motion,
+        drag_move: Motion,
+        drag_end: Motion,
+        double_click: dvui.Point.Physical,
+    };
+
+    pub const DragRegions = struct {
+        // Four reserved columns leave up to five gaps, plus the space above and below short buttons.
+        rects: [7]dvui.Rect.Physical = @splat(.{}),
+        len: usize = 0,
+
+        fn add(self: *DragRegions, rect: dvui.Rect.Physical) void {
+            if (rect.w <= 0 or rect.h <= 0) return;
+            self.rects[self.len] = rect;
+            self.len += 1;
+        }
+
+        fn init(bounds: dvui.Rect.Physical, reserved: [4]dvui.Rect.Physical, controls_index: usize) DragRegions {
+            var regions = DragRegions{};
+            var x = bounds.x;
+            for (reserved, 0..) |rect, i| {
+                const cut = bounds.intersect(rect);
+                if (cut.empty()) continue;
+                regions.add(.{ .x = x, .y = bounds.y, .w = cut.x - x, .h = bounds.h });
+                if (i == controls_index) {
+                    regions.add(.{ .x = cut.x, .y = bounds.y, .w = cut.w, .h = cut.y - bounds.y });
+                    const bottom = cut.y + cut.h;
+                    regions.add(.{ .x = cut.x, .y = bottom, .w = cut.w, .h = bounds.y + bounds.h - bottom });
+                }
+                x = cut.x + cut.w;
+            }
+            regions.add(.{ .x = x, .y = bounds.y, .w = bounds.x + bounds.w - x, .h = bounds.h });
+            return regions;
+        }
+    };
+
     pub const Result = struct {
         action: Action = .none,
         bounds: dvui.Rect.Physical,
+        drag_regions: DragRegions = .{},
+        gesture: Gesture = .none,
+
+        pub fn draggableAt(self: Result, point: dvui.Point.Physical) bool {
+            for (self.drag_regions.rects[0..self.drag_regions.len]) |rect| {
+                if (point.x >= rect.x and point.x < rect.x + rect.w and
+                    point.y >= rect.y and point.y < rect.y + rect.h) return true;
+            }
+            return false;
+        }
     };
 
     pub const Caption = struct {
@@ -30,6 +79,7 @@ pub const TitleBar = struct {
     divider: bool = false,
     icon: ?control.Icon = null,
     show_title: bool = true,
+    gestures: bool = false,
     active: bool = true,
     maximized: bool = false,
     controls: enum { left, right } = .right,
@@ -38,6 +88,90 @@ pub const TitleBar = struct {
     restore: Caption = .{},
     close: Caption = .{},
 };
+
+const Pointer = struct {
+    button: ?dvui.enums.Button = null,
+    dragging: bool = false,
+    click: ?struct { point: dvui.Point.Physical, time: i128, button: dvui.enums.Button } = null,
+
+    fn release(self: *Pointer, mouse: dvui.Event.Mouse, resize: Button, result: *TitleBar.Result) void {
+        self.button = null;
+        if (self.dragging or !result.draggableAt(mouse.p)) {
+            self.click = null;
+            return;
+        }
+        const now = dvui.currentWindow().frame_time_ns;
+        if (self.click) |prev| {
+            const elapsed = now - prev.time;
+            const distance = mouse.p.diff(prev.point).toNatural().length();
+            if (mouse.button == prev.button and elapsed <= 500 * std.time.ns_per_ms and distance <= dvui.Dragging.threshold) {
+                self.click = null;
+                result.gesture = .{ .double_click = mouse.p };
+                if (resize.caption.visible and !resize.caption.disabled) result.action = resize.action;
+                return;
+            }
+        }
+        self.click = .{ .time = now, .point = mouse.p, .button = mouse.button };
+    }
+};
+
+fn handleGestures(wd: *dvui.WidgetData, enabled: bool, resize: Button, result: *TitleBar.Result) void {
+    const key = "md3_title_pointer";
+    if (!enabled) {
+        if (dvui.dataGet(null, wd.id, key, Pointer)) |state| {
+            if (state.button) |button| {
+                if (dvui.captured(wd.id)) {
+                    dvui.captureMouseCustom(null, 0, button);
+                    dvui.dragEnd(button);
+                }
+            }
+            dvui.dataRemove(null, wd.id, key);
+        }
+        return;
+    }
+    const state = dvui.dataGetPtrDefault(null, wd.id, key, Pointer, .{});
+    if (state.button != null and !dvui.captured(wd.id)) state.* = .{};
+    var delta = dvui.Point.Physical{};
+    for (dvui.events()) |*event| {
+        if (event.evt != .mouse) continue;
+        const mouse = event.evt.mouse;
+        if (mouse.action == .press and mouse.button.pointer() and !result.draggableAt(mouse.p)) state.click = null;
+        if (!dvui.eventMatchSimple(event, wd)) continue;
+        if (mouse.action == .press and mouse.button.pointer()) {
+            if (state.button != null or !result.draggableAt(mouse.p)) continue;
+            event.handle(@src(), wd);
+            dvui.captureMouse(wd, event.num);
+            dvui.dragPreStart(mouse.button, mouse.p, .{});
+            state.button = mouse.button;
+            state.dragging = false;
+            continue;
+        }
+
+        const button = state.button orelse continue;
+        if (mouse.action != .motion and mouse.action != .release) continue;
+        if (mouse.button != button and !(mouse.action == .motion and mouse.button == .none and button == .left)) continue;
+        event.handle(@src(), wd);
+        if (dvui.dragging(mouse, null)) |movement| {
+            // A backend can deliver several motions and the release in a single frame.
+            delta = delta.plus(movement);
+            const motion = TitleBar.Motion{ .point = mouse.p, .delta = delta };
+            if (mouse.action == .release) {
+                result.gesture = .{ .drag_end = motion };
+            } else if (!state.dragging or result.gesture == .drag_start) {
+                result.gesture = .{ .drag_start = motion };
+            } else {
+                result.gesture = .{ .drag_move = motion };
+            }
+            state.dragging = true;
+        }
+        if (mouse.action == .release) {
+            dvui.captureMouse(null, event.num);
+            dvui.dragEnd(button);
+            state.release(mouse, resize, result);
+            dvui.refresh(null, @src(), wd.id);
+        }
+    }
+}
 
 const Button = struct {
     action: TitleBar.Action,
@@ -247,9 +381,10 @@ pub fn titleBarBegin(src: control.Source, title: []const u8, config: TitleBar, o
     const inset = @min(16, @max(0, width - group_width) / 2);
     const left = config.controls == .left;
     var x = if (left) inset else width - inset - group_width;
+    const h = @min(48, height);
+    const controls = rs.rectToPhysical(.{ .x = x, .y = (height - h) / 2, .w = group_width, .h = h });
     for (group, 0..) |button, i| {
         if (!button.caption.visible or target <= 0 or height <= 0) continue;
-        const h = @min(48, height);
         const rect = dvui.Rect{ .x = x, .y = (height - h) / 2, .w = target, .h = h };
         if (button.draw(if (left) 2 - i else i, rect, ink)) result.action = button.action;
         x += target;
@@ -259,6 +394,15 @@ pub fn titleBarBegin(src: control.Source, title: []const u8, config: TitleBar, o
     const end = width - inset - (if (left) 0 else group_width);
     const area = dvui.Rect{ .x = start, .w = @max(0, end - start), .h = height };
     const slots = Slots.layout(config, area, width / 2);
+    const leading = rs.rectToPhysical(slots.leading);
+    const center = rs.rectToPhysical(slots.center);
+    const trailing = rs.rectToPhysical(slots.trailing);
+    result.drag_regions = TitleBar.DragRegions.init(result.bounds, if (left)
+        .{ controls, leading, center, trailing }
+    else
+        .{ leading, center, trailing, controls }, if (left) 0 else 3);
+    handleGestures(box.data(), config.gestures, group[1], &result);
+
     var title_x = slots.leading.x + slots.leading.w;
     const limit = if (slots.center.w > 0) slots.center.x else slots.trailing.x;
     if (config.icon) |icon| {
@@ -361,4 +505,124 @@ test "reserved slots shrink together, clip their children and restore the parent
         try std.testing.expectEqual(clip, dvui.clipGet());
         try std.testing.expectEqual(parent, dvui.parentGet().data().id);
     }
+}
+
+test "physical regions exclude controls and reserved slots but allow unused background" {
+    var t = try dvui.testing.init(.{});
+    defer t.deinit();
+    const rs = dvui.windowRectScale();
+    const config = TitleBar{
+        .leading_width = 48,
+        .center_width = 80,
+        .trailing_width = 48,
+        .minimize = .{ .disabled = true },
+    };
+    const result = titleBar(@src(), "Window", config, .{ .rect = .{ .x = 10, .y = 20, .w = 560, .h = 72 } });
+    for ([_]f32{ 30, 250, 400, 410, 475, 535, 570 }) |x| {
+        try std.testing.expect(!result.draggableAt(rs.pointToPhysical(.{ .x = x, .y = 56 })));
+    }
+    for ([_]f32{ 10, 74, 110, 335, 560 }) |x| {
+        try std.testing.expect(result.draggableAt(rs.pointToPhysical(.{ .x = x, .y = 56 })));
+    }
+    try std.testing.expect(result.draggableAt(rs.pointToPhysical(.{ .x = 480, .y = 22 })));
+    try std.testing.expect(!result.draggableAt(rs.pointToPhysical(.{ .x = 110, .y = 92 })));
+    const left = titleBar(@src(), "Left", .{ .controls = .left, .close = .{ .visible = false } }, .{});
+    try std.testing.expect(!left.draggableAt(rs.pointToPhysical(.{ .x = 30, .y = 24 })));
+    try std.testing.expect(left.draggableAt(rs.pointToPhysical(.{ .x = 120, .y = 24 })));
+}
+
+const GestureScene = struct {
+    var config: TitleBar = .{};
+    var result: TitleBar.Result = undefined;
+
+    fn frame() !dvui.App.Result {
+        result = titleBar(@src(), "Gesture test", config, .{ .tag = "bar" });
+        return .ok;
+    }
+
+    fn click() !void {
+        try dvui.testing.click(.left);
+        _ = try dvui.testing.step(frame);
+    }
+};
+
+test "gesture capture is opt-in and tracks movement outside the window title" {
+    var t = try dvui.testing.init(.{});
+    defer t.deinit();
+    const scene = GestureScene;
+    scene.config = .{};
+    try dvui.testing.settle(scene.frame);
+    const id = (try dvui.testing.tagGet("bar")).id;
+    _ = try t.window.addEventMouseMotion(.{ .pt = .{ .x = 110, .y = 32 } });
+    _ = try t.window.addEventMouseButton(.left, .press);
+    _ = try dvui.testing.step(scene.frame);
+    try std.testing.expect(!dvui.captured(id));
+    _ = try t.window.addEventMouseButton(.left, .release);
+    scene.config.gestures = true;
+    _ = try t.window.addEventMouseButton(.left, .press);
+    _ = try dvui.testing.step(scene.frame);
+    try std.testing.expect(dvui.captured(id));
+    _ = try t.window.addEventMouseMotion(.{ .pt = .{ .x = 111, .y = 32 } });
+    _ = try dvui.testing.step(scene.frame);
+    try std.testing.expect(scene.result.gesture == .none);
+    _ = try t.window.addEventMouseMotion(.{ .pt = .{ .x = 140, .y = 112 } });
+    _ = try t.window.addEventMouseMotion(.{ .pt = .{ .x = 150, .y = 142 } });
+    _ = try dvui.testing.step(scene.frame);
+    try std.testing.expectEqual(dvui.Point.Physical{ .x = 40, .y = 110 }, scene.result.gesture.drag_start.delta);
+    _ = try t.window.addEventMouseMotion(.{ .pt = .{ .x = 130, .y = 160 } });
+    _ = try dvui.testing.step(scene.frame);
+    try std.testing.expectEqual(dvui.Point.Physical{ .x = -20, .y = 18 }, scene.result.gesture.drag_move.delta);
+    _ = try t.window.addEventMouseButton(.left, .release);
+    _ = try dvui.testing.step(scene.frame);
+    try std.testing.expectEqual(dvui.Point.Physical{ .x = 130, .y = 160 }, scene.result.gesture.drag_end.point);
+    try std.testing.expect(!dvui.captured(id));
+}
+
+test "only nearby consecutive clicks on draggable title space request an enabled resize" {
+    var t = try dvui.testing.init(.{});
+    defer t.deinit();
+    const scene = GestureScene;
+    scene.config = .{ .gestures = true, .leading_width = 60 };
+    try dvui.testing.settle(scene.frame);
+    _ = try t.window.addEventMouseMotion(.{ .pt = .{ .x = 80, .y = 32 } });
+    try scene.click();
+    try scene.click();
+    try std.testing.expect(scene.result.gesture == .none);
+    _ = try t.window.addEventMouseMotion(.{ .pt = .{ .x = 200, .y = 32 } });
+    try scene.click();
+    _ = try t.window.addEventMouseMotion(.{ .pt = .{ .x = 250, .y = 32 } });
+    try scene.click();
+    try std.testing.expect(scene.result.gesture == .none);
+    for (0..6) |_| _ = try dvui.testing.step(scene.frame);
+    try scene.click();
+    try std.testing.expect(scene.result.gesture == .none);
+    try scene.click();
+    try std.testing.expect(scene.result.gesture == .double_click);
+    try std.testing.expectEqual(.maximize, scene.result.action);
+    scene.config.maximized = true;
+    try scene.click();
+    try scene.click();
+    try std.testing.expectEqual(.restore, scene.result.action);
+    scene.config.restore.disabled = true;
+    try scene.click();
+    try scene.click();
+    try std.testing.expect(scene.result.gesture == .double_click);
+    try std.testing.expectEqual(.none, scene.result.action);
+}
+
+test "turning off gestures releases only the title bar capture" {
+    var t = try dvui.testing.init(.{});
+    defer t.deinit();
+    const scene = GestureScene;
+    scene.config = .{ .gestures = true };
+    try dvui.testing.settle(scene.frame);
+    const id = (try dvui.testing.tagGet("bar")).id;
+    _ = try t.window.addEventMouseMotion(.{ .pt = .{ .x = 110, .y = 32 } });
+    _ = try t.window.addEventMouseButton(.left, .press);
+    _ = try dvui.testing.step(scene.frame);
+    try std.testing.expect(dvui.captured(id));
+    scene.config.gestures = false;
+    _ = try dvui.testing.step(scene.frame);
+    try std.testing.expect(!dvui.captured(id));
+    try std.testing.expect(scene.result.draggableAt(.{ .x = 110, .y = 32 }));
 }
