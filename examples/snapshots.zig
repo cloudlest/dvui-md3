@@ -64,3 +64,7 @@ test "selection" {
 test "slider" {
     try @import("slider_snapshots.zig").render();
 }
+
+test "chips" {
+    try @import("chip_snapshots.zig").render();
+}

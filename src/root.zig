@@ -82,3 +82,11 @@ pub const slider = sliders.slider;
 test {
     _ = sliders;
 }
+
+const chips = @import("widgets/chips.zig");
+pub const Chip = chips.Chip;
+pub const chip = chips.chip;
+
+test {
+    _ = chips;
+}
