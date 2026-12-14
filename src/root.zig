@@ -125,3 +125,8 @@ pub const tabs = navigation.tabs;
 test {
     _ = navigation;
 }
+
+pub const Navigation = navigation.Navigation;
+pub const navigationBar = navigation.navigationBar;
+pub const navigationRail = navigation.navigationRail;
+pub const navigationDrawer = navigation.navigationDrawer;

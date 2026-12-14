@@ -84,3 +84,7 @@ test "indicators" {
 test "tabs" {
     try @import("tab_snapshots.zig").render();
 }
+
+test "navigation" {
+    try @import("navigation_snapshots.zig").render();
+}

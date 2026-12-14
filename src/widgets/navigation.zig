@@ -50,8 +50,17 @@ fn moveFocus(wd: *dvui.WidgetData, items: []const Destination, i: usize, source:
     return null;
 }
 
-fn destination(source: control.Source, item: Destination, items: []const Destination, i: usize, rect: dvui.Rect, selected: *usize, disabled: bool) control.Interaction {
-    var wd = control.begin(source, .{}, item.label, .{ .id_extra = i, .tag = item.tag, .rect = rect, .role = .tab });
+fn destination(
+    source: control.Source,
+    role: dvui.AccessKit.Role,
+    items: []const Destination,
+    i: usize,
+    rect: dvui.Rect,
+    selected: *usize,
+    disabled: bool,
+) control.Interaction {
+    const item = items[i];
+    var wd = control.begin(source, .{}, item.label, .{ .id_extra = i, .tag = item.tag, .rect = rect, .role = role });
     defer control.end(&wd);
     const state = control.interact(&wd, disabled);
     if (state.clicked) selected.* = i;
@@ -140,7 +149,7 @@ pub fn tabs(src: control.Source, items: []const Destination, selected: *usize, c
     for (items, 0..) |item, i| {
         const x = @as(f32, @floatFromInt(i)) * unit;
         const rect = dvui.Rect{ .x = x, .w = unit, .h = height };
-        const state = destination(@src(), item, items, i, rect, selected, config.disabled or item.disabled);
+        const state = destination(@src(), .tab, items, i, rect, selected, config.disabled or item.disabled);
         drawTab(rs.rectToRectScale(rect), item, config, state, selected.* == i);
     }
     if (selected.* < items.len) {
@@ -190,4 +199,165 @@ test "changing tabs animates the indicator and moves keyboard focus" {
     try dvui.testing.click(.left);
     try dvui.testing.settle(Scene.frame);
     try std.testing.expectEqual(0, Scene.selected);
+}
+
+pub const Navigation = struct {
+    show_labels: bool = true,
+    disabled: bool = false,
+    headline: ?[]const u8 = null,
+};
+
+const Placement = enum { bar, rail, drawer };
+
+pub fn navigationBar(src: control.Source, items: []const Destination, selected: *usize, config: Navigation, opts: dvui.Options) bool {
+    return navigation(src, .bar, items, selected, config, opts);
+}
+
+pub fn navigationRail(src: control.Source, items: []const Destination, selected: *usize, config: Navigation, opts: dvui.Options) bool {
+    return navigation(src, .rail, items, selected, config, opts);
+}
+
+pub fn navigationDrawer(src: control.Source, items: []const Destination, selected: *usize, config: Navigation, opts: dvui.Options) bool {
+    return navigation(src, .drawer, items, selected, config, opts);
+}
+
+fn leftLabel(rs: dvui.RectScale, role: Role, label: []const u8, ink: dvui.Color) void {
+    const font = role.font();
+    const clip = dvui.clip(rs.r);
+    defer dvui.clipSet(clip);
+    var text = rs;
+    text.r.w = font.textSize(label).w * rs.s;
+    control.text(text, font, label, ink);
+}
+
+fn navigation(src: control.Source, placement: Placement, items: []const Destination, selected: *usize, config: Navigation, opts: dvui.Options) bool {
+    if (items.len == 0) return false;
+    const c = theme.currentTheme().colors;
+    const previous = selected.*;
+    const count: f32 = @floatFromInt(items.len);
+    const header: f32 = if (config.headline != null) 56 else 12;
+    const size = switch (placement) {
+        .bar => dvui.Size{ .w = 80 * count, .h = 80 },
+        .rail => dvui.Size{ .w = 80, .h = 16 + 64 * count },
+        .drawer => dvui.Size{ .w = 360, .h = header + 56 * count + 12 },
+    };
+    const defaults = dvui.Options{ .role = .navigation, .name = "Navigation", .min_size_content = size };
+    var box: dvui.BoxWidget = undefined;
+    box.init(src, .{}, defaults.override(opts));
+    defer box.deinit();
+    const rs = box.data().contentRectScale();
+    const width = rs.r.w / rs.s;
+    const background = if (placement == .bar) c.surface_container else c.surface;
+    control.fill(rs, 0, color(background));
+    if (placement == .drawer) {
+        if (config.headline) |title| {
+            const heading = rs.rectToRectScale(.{ .x = 28, .w = width - 56, .h = 56 });
+            leftLabel(heading, .title_small, title, color(c.on_surface_variant));
+        }
+    }
+    for (items, 0..) |item, i| {
+        const index: f32 = @floatFromInt(i);
+        const rect: dvui.Rect = switch (placement) {
+            .bar => .{ .x = index * width / count, .w = width / count, .h = 80 },
+            .rail => .{ .y = 8 + 64 * index, .w = width, .h = 64 },
+            .drawer => .{ .x = 12, .y = header + index * 56, .w = width - 24, .h = 56 },
+        };
+        const disabled = config.disabled or item.disabled;
+        const state = destination(@src(), .link, items, i, rect, selected, disabled);
+        const active = selected.* == i;
+        const key = box.data().id.extendId(@src(), i);
+        const progress = motion.transition(key, "active", if (active) 1 else 0, motion.medium);
+        drawDestination(rs.rectToRectScale(rect), placement, item, config.show_labels, disabled, active, state, progress);
+    }
+    return previous != selected.*;
+}
+
+fn drawDestination(
+    area: dvui.RectScale,
+    placement: Placement,
+    item: Destination,
+    show_labels: bool,
+    disabled: bool,
+    active: bool,
+    state: control.Interaction,
+    progress: f32,
+) void {
+    const c = theme.currentTheme().colors;
+    const width = area.r.w / area.s;
+    const graphic = if (active) item.selected_icon orelse item.icon else item.icon;
+    const drawer = placement == .drawer;
+    const labeled = show_labels and !drawer and graphic != null;
+    const narrow = placement == .rail;
+    const height: f32 = if (drawer or (narrow and !labeled)) 56 else 32;
+    const pill_width: f32 = switch (placement) {
+        .bar => 64,
+        .rail => 56,
+        .drawer => width,
+    };
+    var pill = control.centered(area, pill_width, height);
+    if (labeled) pill.r.y -= 13 * area.s;
+    const ink = if (active) c.on_secondary_container else c.on_surface_variant;
+    const muted = color(c.on_surface).opacity(layer.disabled_content);
+    const tint = if (disabled) muted else color(ink);
+    if (progress > 0) {
+        const highlight = control.centered(pill, pill_width * (0.5 + 0.5 * progress), height);
+        const base = if (disabled) color(c.on_surface).opacity(layer.disabled_container) else color(c.secondary_container);
+        control.fill(highlight, height / 2, base.opacity(progress));
+    }
+    if (state.opacity > 0) {
+        const overlay = color(if (active) c.on_secondary_container else c.on_surface);
+        control.fill(pill, height / 2, overlay.opacity(state.opacity));
+    }
+    if (state.focused) {
+        if (drawer) {
+            const ring = pill.r.insetAll(3.5 * area.s);
+            ring.stroke(.round(24.5 * area.s), .{ .color = .{ .color = color(c.secondary) }, .thickness = 3 * area.s });
+        } else control.focusRing(pill, height / 2);
+    }
+    if (graphic) |glyph| {
+        var icon = control.centered(pill, 24, 24);
+        if (drawer) icon.r.x = pill.r.x + 16 * area.s;
+        control.icon(icon, glyph, tint);
+    }
+    if (drawer) {
+        const x: f32 = if (graphic == null) 16 else 52;
+        const label = area.rectToRectScale(.{ .x = x, .w = width - x - 16, .h = 56 });
+        leftLabel(label, .label_large, item.label, tint);
+    } else if (labeled) {
+        const y = area.r.h / (2 * area.s) + 9;
+        const label = area.rectToRectScale(.{ .y = y, .w = width, .h = 16 });
+        const text = if (active and !disabled) color(c.on_surface) else tint;
+        control.text(label, Role.label_medium.font(), item.label, text);
+    } else if (graphic == null) {
+        control.text(pill, Role.label_medium.font(), item.label, tint);
+    }
+}
+
+test "bar, rail and drawer share a selection and respect disabled destinations" {
+    const Scene = struct {
+        var selected: usize = 0;
+        var placement: Placement = .bar;
+        fn frame() !dvui.App.Result {
+            const items = [_]Destination{
+                .{ .label = "Inbox", .tag = "inbox" },
+                .{ .label = "Sent", .tag = "sent" },
+                .{ .label = "Drafts", .tag = "drafts", .disabled = true },
+            };
+            _ = navigation(@src(), placement, &items, &selected, .{}, .{});
+            return .ok;
+        }
+    };
+    var t = try dvui.testing.init(.{});
+    defer t.deinit();
+    for ([_]Placement{ .bar, .rail, .drawer }) |placement| {
+        Scene.placement = placement;
+        Scene.selected = 0;
+        try dvui.testing.settle(Scene.frame);
+        for ([_][]const u8{ "sent", "drafts" }) |tag| {
+            try dvui.testing.moveTo(tag);
+            try dvui.testing.click(.left);
+            try dvui.testing.settle(Scene.frame);
+            try std.testing.expectEqual(1, Scene.selected);
+        }
+    }
 }
