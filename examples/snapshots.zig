@@ -123,3 +123,7 @@ test "tooltips" {
 test "modal drawer" {
     try @import("Sheet.zig").grid("modal", @import("navigation_snapshots.zig").Modal, 312, 256);
 }
+
+test "gallery" {
+    try @import("gallery_snapshots.zig").render();
+}
