@@ -53,7 +53,7 @@ pub fn build(b: *std.Build) void {
     b.step("gallery", "Run the SDL3 gallery").dependOn(&b.addRunArtifact(gallery).step);
     b.step("check-gallery", "Build the gallery without launching it").dependOn(&gallery.step);
 
-    if (target.result.cpu.arch == .x86_64) {
+    if (target.result.cpu.arch == .x86_64 and target.result.os.tag == .linux) {
         for ([_]*std.Build.Step.Compile{ unit, snapshots, gallery }) |compile| {
             compile.use_llvm = false;
             compile.incremental = true;
