@@ -148,3 +148,9 @@ pub const dialog = dialogs.dialog;
 test {
     _ = dialogs;
 }
+
+pub const design = @import("design.zig");
+
+test {
+    _ = design;
+}

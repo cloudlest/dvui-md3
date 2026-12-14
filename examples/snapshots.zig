@@ -96,3 +96,14 @@ test "app bars" {
 test "dialogs" {
     try @import("dialog_snapshots.zig").render();
 }
+
+test "custom widget" {
+    const Bookmarks = struct {
+        pub const count = 2;
+        pub fn draw(index: usize, disabled: bool, opts: dvui.Options) void {
+            var saved = index == 1;
+            _ = @import("custom.zig").bookmark(@src(), &saved, disabled, opts);
+        }
+    };
+    try @import("Sheet.zig").grid("custom", Bookmarks, 212, 96);
+}
