@@ -154,3 +154,14 @@ pub const design = @import("design.zig");
 test {
     _ = design;
 }
+
+const menus = @import("widgets/menu.zig");
+pub const MenuItem = menus.MenuItem;
+pub const Menu = menus.Menu;
+pub const Dropdown = menus.Dropdown;
+pub const menu = menus.menu;
+pub const dropdown = menus.dropdown;
+
+test {
+    _ = menus;
+}

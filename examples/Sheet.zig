@@ -89,8 +89,13 @@ pub fn record(self: *Sheet, frame: dvui.App.frameFunction, state: State, rect: d
     try interact(frame, "target", state);
     try self.capture(frame, rect, x, y);
     if (state == .pressed) {
+        const before = dvui.focusedSubwindowId();
         _ = try dvui.currentWindow().addEventMouseButton(.left, .release);
         try dvui.testing.settle(frame);
+        if (dvui.focusedSubwindowId() != before) {
+            try dvui.testing.pressKey(.escape, .none);
+            try dvui.testing.settle(frame);
+        }
     }
 }
 

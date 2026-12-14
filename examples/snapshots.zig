@@ -107,3 +107,7 @@ test "custom widget" {
     };
     try @import("Sheet.zig").grid("custom", Bookmarks, 212, 96);
 }
+
+test "menus" {
+    try @import("menu_snapshots.zig").render();
+}
