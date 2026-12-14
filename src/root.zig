@@ -74,3 +74,11 @@ pub const switchButton = selection.switchButton;
 test {
     _ = selection;
 }
+
+const sliders = @import("widgets/slider.zig");
+pub const Slider = sliders.Slider;
+pub const slider = sliders.slider;
+
+test {
+    _ = sliders;
+}

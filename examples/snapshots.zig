@@ -60,3 +60,7 @@ test "containers" {
 test "selection" {
     try @import("selection_snapshots.zig").render();
 }
+
+test "slider" {
+    try @import("slider_snapshots.zig").render();
+}
