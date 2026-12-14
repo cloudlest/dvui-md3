@@ -185,6 +185,7 @@ test {
 const title_bar = @import("widgets/title_bar.zig");
 pub const TitleBar = title_bar.TitleBar;
 pub const titleBar = title_bar.titleBar;
+pub const titleBarBegin = title_bar.titleBarBegin;
 
 test {
     _ = title_bar;
