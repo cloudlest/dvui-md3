@@ -139,3 +139,12 @@ pub const topAppBar = app_bar.topAppBar;
 test {
     _ = app_bar;
 }
+
+pub const TextAction = @import("widgets/content.zig").TextAction;
+const dialogs = @import("widgets/dialog.zig");
+pub const Dialog = dialogs.Dialog;
+pub const dialog = dialogs.dialog;
+
+test {
+    _ = dialogs;
+}

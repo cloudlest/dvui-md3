@@ -92,3 +92,7 @@ test "navigation" {
 test "app bars" {
     try @import("app_bar_snapshots.zig").render();
 }
+
+test "dialogs" {
+    try @import("dialog_snapshots.zig").render();
+}
