@@ -103,9 +103,29 @@ Points and deltas are physical pixels. The first delta includes movement from th
 
 Two nearby clicks from the same pointer within 500 ms produce `.double_click`. A visible, enabled resize control also yields `.maximize` or `.restore` in `result.action`. Dispatch that action once. The gesture is available for observation even when resizing is disabled.
 
+## Optional window frame
+
+Use `md3.WindowFrame` with any title bar or on its own. It computes the four outer corners and resize targets without drawing a widget, changing layout or calling a window system. Existing `md3.titleBar` and `md3.titleBarBegin` calls work independently.
+
+```zig
+const frame = md3.WindowFrame{ .radius = md3.shape.medium, .resize_border = 6 };
+const geometry = frame.resolve(drawable_size, pixels_per_dp, window_state);
+const alpha = geometry.alphaAt(pixel);
+const hit = geometry.hitTest(pixel);
+```
+
+Pass the native drawable size in `dvui.Size.Physical` and the display's physical pixels per dp, excluding application zoom. Both queries take a window-relative `dvui.Point.Physical` in that same orientation. Keep a copy of the resolved geometry for host callbacks between frames.
+
+- `.restored` uses the configured radius and resize border, defaulting to 12 dp and 6 dp. Set either to zero independently. Both clamp to half the shorter dimension.
+- `.maximized` and `.fullscreen` resolve to square corners with resizing disabled. Remove the native mask in these states and restore it when the window returns to `.restored`.
+- `alphaAt` returns 0–255 coverage at the pixel center for the host's alpha mask. Apply it to the whole window so scrolling content and overlays follow the same curve.
+- `hitTest` returns `.outside` for transparent pixels, one of eight resize directions along the visible edge, or `.client`. Only test `draggableAt` for client hits. The host controls click-through and native resizing.
+
 ## SDL3 gallery
 
-Run `zig build gallery` to try the native integration. Drag the title or the empty space beside it to move the window. Drag an edge or corner to resize. The gear menu changes which side holds the controls. **Close exits the gallery.**
+Run `zig build gallery` to try the native integration. Drag the title or the empty space beside it to move the window. Drag an edge or corner to resize. The gear menu changes which side holds the controls and toggles **Rounded corners** independently. The gallery starts with rounding enabled. **Close exits the gallery.**
+
+The gallery requests a transparent window at startup and uses `SDL_SetWindowShape` to mask the finished frame. It rebuilds the mask only when the drawable size or resolved radius changes. If SDL rejects shaping, the gallery keeps square custom decorations and disables the rounding option. Visible transparency depends on desktop compositing.
 
 [gallery.zig](../examples/gallery.zig) registers an SDL3 hit test before removing the system decorations. If either operation fails, the gallery keeps the system frame and omits the custom bar. The callback uses the last frame's geometry and converts SDL window coordinates to physical pixels independently of DVUI zoom. An open modal or a captured pointer suspends native hit testing. Maximized windows have no resize border. The desktop handles title area gestures, including double-click behavior where supported.
 

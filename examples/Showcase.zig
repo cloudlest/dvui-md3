@@ -45,6 +45,7 @@ const Appearance = struct {
 
 appearance: Appearance = .{},
 controls_left: bool = false,
+rounded_corners: bool = true,
 settings_open: bool = false,
 applied: ?Appearance = null,
 hex: [6]u8 = "6750A4".*,
@@ -145,6 +146,7 @@ fn parseSeed(hex: [6]u8) ?u24 {
 pub const WindowState = struct {
     active: bool = true,
     maximized: bool = false,
+    can_round: bool = true,
 };
 
 fn windowBar(self: *Showcase, state: WindowState) md3.TitleBar.Result {
@@ -169,16 +171,27 @@ fn windowBar(self: *Showcase, state: WindowState) md3.TitleBar.Result {
     const result = bar.end();
     if (self.settings_open) {
         const anchor = dvui.tagGet("window-settings") orelse return result;
+        const rounding = if (self.rounded_corners) "On" else "Off";
         const choices = [_]md3.MenuItem{
             .{ .label = "Controls on the right", .tag = "controls-right" },
             .{ .label = "Controls on the left", .tag = "controls-left" },
+            .{
+                .label = "Rounded corners",
+                .supporting = if (state.can_round) rounding else "Unavailable",
+                .disabled = !state.can_round,
+                .tag = "rounded-corners",
+            },
         };
         const menu = md3.Menu{ .anchor = anchor.rect, .selected = @intFromBool(self.controls_left), .focus_first = true };
         switch (md3.menu(@src(), &choices, menu, .{})) {
             .dismiss => self.settings_open = false,
             .chosen => |index| {
                 self.settings_open = false;
-                self.controls_left = index == 1;
+                if (index == 2) {
+                    self.rounded_corners = !self.rounded_corners;
+                } else {
+                    self.controls_left = index == 1;
+                }
             },
             .none => {},
         }

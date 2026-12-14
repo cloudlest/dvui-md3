@@ -57,6 +57,14 @@ pub fn render() !void {
     try std.testing.expect(gallery.settings_open);
     try click("controls-left");
     try std.testing.expect(gallery.controls_left);
+    try std.testing.expect(gallery.rounded_corners);
+    try click("window-settings");
+    try click("rounded-corners");
+    try std.testing.expect(!gallery.rounded_corners);
+    try std.testing.expect(gallery.controls_left);
+    try click("window-settings");
+    try click("rounded-corners");
+    try std.testing.expect(gallery.rounded_corners);
     const close = try dvui.testing.tagGet("window-close");
     try std.testing.expect(close.rect.x < 48);
     try dvui.testing.moveTo("window-close");
@@ -124,6 +132,21 @@ test "gallery with system decorations omits custom window controls" {
     try std.testing.expect(gallery.draw(null) == null);
     try std.testing.expect(dvui.tagGet("title-bar") == null);
     try std.testing.expect(dvui.tagGet("window-close") == null);
+}
+
+test "gallery keeps its title bar when window shaping is unavailable" {
+    var t = try dvui.testing.init(.{ .window_size = Showcase.size });
+    defer t.deinit();
+    gallery = .{};
+    state = .{ .can_round = false };
+    try dvui.testing.settle(frame);
+    try click("window-settings");
+    try click("rounded-corners");
+    try std.testing.expect(gallery.settings_open);
+    try click("controls-left");
+    try std.testing.expect(gallery.controls_left);
+    try click("window-maximize");
+    try std.testing.expect(state.maximized);
 }
 
 test {
