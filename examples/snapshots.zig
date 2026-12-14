@@ -76,3 +76,7 @@ test "segments" {
 test "fields" {
     try @import("field_snapshots.zig").render();
 }
+
+test "indicators" {
+    try @import("indicator_snapshots.zig").render();
+}

@@ -107,3 +107,12 @@ pub const textField = fields.textField;
 test {
     _ = fields;
 }
+
+const indicators = @import("widgets/indicators.zig");
+pub const badge = indicators.badge;
+pub const linearProgress = indicators.linearProgress;
+pub const circularProgress = indicators.circularProgress;
+
+test {
+    _ = indicators;
+}
