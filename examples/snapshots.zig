@@ -119,3 +119,7 @@ test "snackbars" {
 test "tooltips" {
     try @import("Sheet.zig").grid("tooltips", @import("tooltip_snapshots.zig"), 288, 216);
 }
+
+test "modal drawer" {
+    try @import("Sheet.zig").grid("modal", @import("navigation_snapshots.zig").Modal, 312, 256);
+}

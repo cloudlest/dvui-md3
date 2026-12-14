@@ -205,6 +205,7 @@ pub const Navigation = struct {
     show_labels: bool = true,
     disabled: bool = false,
     headline: ?[]const u8 = null,
+    modal_open: ?*bool = null,
 };
 
 const Placement = enum { bar, rail, drawer };
@@ -218,7 +219,28 @@ pub fn navigationRail(src: control.Source, items: []const Destination, selected:
 }
 
 pub fn navigationDrawer(src: control.Source, items: []const Destination, selected: *usize, config: Navigation, opts: dvui.Options) bool {
-    return navigation(src, .drawer, items, selected, config, opts);
+    const open = config.modal_open orelse return navigation(src, .drawer, items, selected, config, opts);
+    if (!open.*) return false;
+    const Popup = @import("Popup.zig");
+    const Elevation = @import("../tokens/elevation.zig").Level;
+    const screen = Popup.viewport(opts);
+    var rect = screen;
+    rect.w = @min(360, @max(1, screen.w - 56));
+    var popup: Popup = undefined;
+    popup.init(src, rect, true, opts);
+    defer popup.deinit(!open.*);
+    if (popup.dismissed()) {
+        open.* = false;
+        return false;
+    }
+    const rs = popup.window.data().contentRectScale();
+    const c = theme.currentTheme().colors;
+    Elevation.one.shadow(rs, 16, c.shadow);
+    const corners = dvui.CornerRect.Physical{ .tr = .round(16 * rs.s), .br = .round(16 * rs.s) };
+    rs.r.fill(corners, .{ .color = .{ .color = color(c.surface_container_low) }, .fade = 1 });
+    const scroll = dvui.scrollArea(@src(), .{ .vertical_bar = .hide }, .{ .expand = .both, .background = false });
+    defer scroll.deinit();
+    return navigation(@src(), .drawer, items, selected, config, .{ .expand = .horizontal });
 }
 
 fn leftLabel(rs: dvui.RectScale, role: Role, label: []const u8, ink: dvui.Color) void {
@@ -248,7 +270,7 @@ fn navigation(src: control.Source, placement: Placement, items: []const Destinat
     const rs = box.data().contentRectScale();
     const width = rs.r.w / rs.s;
     const background = if (placement == .bar) c.surface_container else c.surface;
-    control.fill(rs, 0, color(background));
+    if (placement != .drawer or config.modal_open == null) control.fill(rs, 0, color(background));
     if (placement == .drawer) {
         if (config.headline) |title| {
             const heading = rs.rectToRectScale(.{ .x = 28, .w = width - 56, .h = 56 });
@@ -264,6 +286,9 @@ fn navigation(src: control.Source, placement: Placement, items: []const Destinat
         };
         const disabled = config.disabled or item.disabled;
         const state = destination(@src(), .link, items, i, rect, selected, disabled);
+        if (placement == .drawer and state.clicked) {
+            if (config.modal_open) |open| open.* = false;
+        }
         const active = selected.* == i;
         const key = box.data().id.extendId(@src(), i);
         const progress = motion.transition(key, "active", if (active) 1 else 0, motion.medium);
@@ -360,4 +385,23 @@ test "bar, rail and drawer share a selection and respect disabled destinations" 
             try std.testing.expectEqual(1, Scene.selected);
         }
     }
+}
+
+test "modal drawer dismisses on activation even when the destination is unchanged" {
+    const Scene = struct {
+        var open = true;
+        var selected: usize = 0;
+        fn frame() !dvui.App.Result {
+            const items = [_]Destination{.{ .label = "Inbox", .tag = "inbox" }};
+            _ = navigationDrawer(@src(), &items, &selected, .{ .modal_open = &open }, .{});
+            return .ok;
+        }
+    };
+    var t = try dvui.testing.init(.{});
+    defer t.deinit();
+    try dvui.testing.settle(Scene.frame);
+    try dvui.testing.moveTo("inbox");
+    try dvui.testing.click(.left);
+    try dvui.testing.settle(Scene.frame);
+    try std.testing.expect(!Scene.open);
 }
