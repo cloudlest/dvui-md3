@@ -6,7 +6,11 @@ pub const TonalPalette = @import("color/TonalPalette.zig");
 pub const DislikeAnalyzer = @import("color/DislikeAnalyzer.zig");
 pub const Contrast = @import("color/Contrast.zig");
 
+pub const ColorScheme = @import("color/ColorScheme.zig");
+pub const DynamicScheme = @import("color/DynamicScheme.zig");
+
 test {
+    _ = DynamicScheme;
     _ = TonalPalette;
     _ = DislikeAnalyzer;
     _ = Contrast;
