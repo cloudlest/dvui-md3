@@ -60,7 +60,7 @@ pub fn menu(src: control.Source, items: []const MenuItem, config: Menu, opts: dv
     popup.init(src, rect, false, defaults.override(opts));
     var result: Menu.Result = .none;
     defer popup.deinit(result != .none);
-    if (popup.dismissed()) {
+    if (popup.dismissed(true)) {
         result = .dismiss;
         return result;
     }

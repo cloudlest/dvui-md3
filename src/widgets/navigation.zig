@@ -229,7 +229,7 @@ pub fn navigationDrawer(src: control.Source, items: []const Destination, selecte
     var popup: Popup = undefined;
     popup.init(src, rect, true, opts);
     defer popup.deinit(!open.*);
-    if (popup.dismissed()) {
+    if (popup.dismissed(true)) {
         open.* = false;
         return false;
     }

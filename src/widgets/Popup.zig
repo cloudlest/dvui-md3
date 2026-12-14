@@ -21,7 +21,7 @@ pub fn init(self: *Popup, src: control.Source, bounds: dvui.Rect, scrim: bool, o
     }
 }
 
-pub fn dismissed(self: *Popup) bool {
+pub fn dismissed(self: *Popup, dismiss_on_outside: bool) bool {
     const wd = self.window.data();
     if (dvui.focusedSubwindowId() != wd.id) return false;
     for (dvui.events()) |*event| {
@@ -31,6 +31,7 @@ pub fn dismissed(self: *Popup) bool {
                 if (key.code != .escape or key.action != .down) continue;
             },
             .mouse => |mouse| {
+                if (!dismiss_on_outside) continue;
                 if (mouse.action != .press or !mouse.button.pointer()) continue;
                 if (wd.rectScale().r.contains(mouse.p) or dvui.firstFrame(wd.id)) continue;
             },

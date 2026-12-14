@@ -78,19 +78,21 @@ pub fn dialog(src: control.Source, config: Dialog, opts: dvui.Options) Dialog.Re
         narrow.draw(dvui.parentGet().screenRectScale(bounds), c.on_surface_variant);
         _ = dvui.spacer(@src(), .{ .min_size_content = bounds.size() });
     } else body.draw(rs.rectToRectScale(body_rect), c.on_surface_variant);
-    if (popup.dismissed() and config.dismiss_on_outside) result = .dismiss;
+    if (popup.dismissed(config.dismiss_on_outside)) result = .dismiss;
     return result;
 }
 
 test "dialogs keep focus inside and restore the opener on dismissal" {
     const Scene = struct {
         var open = false;
+        var dismiss_on_outside = true;
         var last: Dialog.Result = .none;
         fn frame() !dvui.App.Result {
             if (@import("actions.zig").button(@src(), "Open", .{}, .{ .tag = "open" })) open = true;
             if (open) {
                 last = dialog(@src(), .{
                     .title = "Save?",
+                    .dismiss_on_outside = dismiss_on_outside,
                     .body = "Save changes to this file?",
                     .confirm = .{ .label_text = "Save", .tag = "save" },
                 }, .{});
@@ -102,6 +104,7 @@ test "dialogs keep focus inside and restore the opener on dismissal" {
     var t = try dvui.testing.init(.{});
     defer t.deinit();
     for (0..3) |i| {
+        Scene.dismiss_on_outside = i != 0;
         try dvui.testing.settle(Scene.frame);
         try dvui.testing.moveTo("open");
         try dvui.testing.click(.left);
@@ -111,7 +114,12 @@ test "dialogs keep focus inside and restore the opener on dismissal" {
         try dvui.testing.settle(Scene.frame);
         try dvui.testing.expectFocused("save");
         switch (i) {
-            0 => try dvui.testing.pressKey(.escape, .none),
+            0 => {
+                try dvui.testing.click(.left);
+                try dvui.testing.settle(Scene.frame);
+                try std.testing.expect(Scene.open);
+                try dvui.testing.pressKey(.escape, .none);
+            },
             1 => try dvui.testing.click(.left),
             else => try dvui.testing.pressKey(.space, .none),
         }
