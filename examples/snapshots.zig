@@ -131,3 +131,7 @@ test "gallery" {
 test "additional actions" {
     try @import("variant_snapshots.zig").render();
 }
+
+test "title bars" {
+    try @import("title_bar_snapshots.zig").render();
+}
