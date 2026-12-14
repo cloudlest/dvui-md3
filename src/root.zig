@@ -21,3 +21,17 @@ test "headless DVUI window" {
     defer t.deinit();
     try @import("std").testing.expect(t.window == dvui.currentWindow());
 }
+
+pub const Theme = @import("theme.zig").Theme;
+pub const currentTheme = @import("theme.zig").currentTheme;
+pub const setTheme = @import("theme.zig").setTheme;
+pub const layer = @import("tokens/layer.zig");
+pub const typography = @import("tokens/typography.zig");
+pub const shape = @import("tokens/shape.zig");
+pub const Elevation = @import("tokens/elevation.zig").Level;
+pub const motion = @import("tokens/motion.zig");
+
+test {
+    _ = Theme;
+    _ = motion;
+}

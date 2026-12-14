@@ -34,3 +34,17 @@ fn verifyCapture() !void {
     }
     try std.testing.expect(edges > 40);
 }
+
+const md3 = @import("md3");
+const foundations = @import("foundations.zig");
+
+test "foundations" {
+    var t = try dvui.testing.init(.{ .window_size = .{ .w = 794, .h = 540 } });
+    defer t.deinit();
+    md3.setTheme(.baseline(false));
+    try dvui.testing.settle(foundations.frame);
+    try t.snapshot(@src(), foundations.frame, .{ .path = "tokens-light" });
+    md3.setTheme(.fromSeed(0x008675, true, .high));
+    try dvui.testing.settle(foundations.frame);
+    try t.snapshot(@src(), foundations.frame, .{ .path = "tokens-dark-high" });
+}
