@@ -140,3 +140,41 @@ pub fn text(rs: dvui.RectScale, font: dvui.Font, label: []const u8, tint: dvui.C
         .color = tint,
     }) catch |err| dvui.logError(@src(), err, "rendering Material label", .{});
 }
+
+pub fn centered(rs: dvui.RectScale, width: f32, height: f32) dvui.RectScale {
+    const center = rs.r.center();
+    const w = width * rs.s;
+    const h = height * rs.s;
+    return .{
+        .s = rs.s,
+        .r = .{ .x = center.x - w / 2, .y = center.y - h / 2, .w = w, .h = h },
+    };
+}
+
+pub fn toggleNode(wd: *dvui.WidgetData, selected: ?bool, disabled: bool) void {
+    const ak = dvui.AccessKit;
+    if (wd.accesskit_node()) |node| {
+        if (disabled) {
+            ak.nodeSetDisabled(node);
+        } else {
+            ak.nodeAddAction(node, ak.Action.focus);
+            ak.nodeAddAction(node, ak.Action.click);
+        }
+        if (selected) |value| {
+            ak.nodeSetToggled(node, if (value) ak.Toggled.ak_true else ak.Toggled.ak_false);
+        } else {
+            ak.nodeSetToggled(node, ak.Toggled.mixed);
+        }
+    }
+}
+
+pub fn checkmark(rs: dvui.RectScale, tint: dvui.Color) void {
+    const scale = rs.r.w / 18;
+    const origin = dvui.RectScale{ .r = rs.r, .s = scale };
+    var path = dvui.Path.Builder.init(dvui.currentWindow().lifo());
+    defer path.deinit();
+    path.addPoint(origin.pointToPhysical(.{ .x = 3.7, .y = 9.3 }));
+    path.addPoint(origin.pointToPhysical(.{ .x = 7, .y = 12.6 }));
+    path.addPoint(origin.pointToPhysical(.{ .x = 14.3, .y = 5.3 }));
+    dvui.Path.stroke(&.{path.build()}, .{ .thickness = 2 * scale, .color = .{ .color = tint } });
+}

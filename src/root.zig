@@ -61,3 +61,16 @@ pub const divider = containers.divider;
 test {
     _ = containers;
 }
+
+const selection = @import("widgets/selection.zig");
+pub const CheckState = selection.CheckState;
+pub const Checkbox = selection.Checkbox;
+pub const RadioButton = selection.RadioButton;
+pub const Switch = selection.Switch;
+pub const checkbox = selection.checkbox;
+pub const radioButton = selection.radioButton;
+pub const switchButton = selection.switchButton;
+
+test {
+    _ = selection;
+}

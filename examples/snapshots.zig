@@ -56,3 +56,7 @@ test "actions" {
 test "containers" {
     try @import("container_snapshots.zig").render();
 }
+
+test "selection" {
+    try @import("selection_snapshots.zig").render();
+}

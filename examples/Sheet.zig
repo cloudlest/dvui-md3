@@ -108,3 +108,45 @@ pub fn header(width: f32) void {
         });
     }
 }
+
+pub fn grid(comptime name: []const u8, comptime Sample: type, width: f32, height: f32) !void {
+    const Grid = struct {
+        var sheet: Sheet = .{};
+        var index: usize = 0;
+        var disabled: bool = false;
+        var column_width: f32 = 0;
+
+        fn sample() !dvui.App.Result {
+            background();
+            const opts = dvui.Options{ .tag = "target", .gravity_x = 0.5, .gravity_y = 0.5 };
+            Sample.draw(index, disabled, opts);
+            return .ok;
+        }
+
+        fn compose() !dvui.App.Result {
+            try sheet.draw();
+            header(column_width);
+            return .ok;
+        }
+    };
+    Grid.column_width = width;
+    const size = dvui.Size{ .w = width * states.len, .h = 32 + height * Sample.count };
+    var t = try dvui.testing.init(.{ .window_size = size });
+    defer t.deinit();
+    const rect = dvui.Rect.Physical{ .x = (size.w - width) / 2, .y = (size.h - height) / 2, .w = width, .h = height };
+    inline for (themes) |preset| {
+        md3.setTheme(preset.theme());
+        Grid.sheet = .{};
+        defer Grid.sheet.deinit();
+        for (0..Sample.count) |i| {
+            Grid.index = i;
+            const y = 32 + @as(f32, @floatFromInt(i)) * height;
+            for (states, 0..) |state, j| {
+                Grid.disabled = state == .disabled;
+                const x = @as(f32, @floatFromInt(j)) * width;
+                try Grid.sheet.record(Grid.sample, state, rect, x, y);
+            }
+        }
+        try t.snapshot(@src(), Grid.compose, .{ .path = name ++ "-" ++ @tagName(preset) });
+    }
+}
