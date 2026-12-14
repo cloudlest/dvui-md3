@@ -49,6 +49,8 @@ fn empty() !dvui.App.Result {
 pub fn interact(frame: dvui.App.frameFunction, tag: []const u8, state: State) !void {
     const window = dvui.currentWindow();
     dvui.focusWidget(null, null, null);
+    // DVUI normally resumes tab navigation near the last click. Each sample starts a fresh traversal.
+    if (window.subwindows.focused()) |sw| sw.kb_restart_widget_id = null;
     _ = try window.addEventMouseMotion(.{ .pt = .{ .x = -10, .y = -10 } });
     try dvui.testing.settle(frame);
     switch (state) {

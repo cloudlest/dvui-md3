@@ -90,3 +90,12 @@ pub const chip = chips.chip;
 test {
     _ = chips;
 }
+
+const segments = @import("widgets/segments.zig");
+pub const Segment = segments.Segment;
+pub const SegmentedButton = segments.SegmentedButton;
+pub const segmentedButton = segments.segmentedButton;
+
+test {
+    _ = segments;
+}
