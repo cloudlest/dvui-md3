@@ -11,6 +11,7 @@ pub const shape = @import("tokens/shape.zig");
 pub const layer = @import("tokens/layer.zig");
 pub const motion = @import("tokens/motion.zig");
 pub const Reveal = @import("widgets/Reveal.zig");
+pub const Popup = @import("widgets/Popup.zig");
 pub const Elevation = @import("tokens/elevation.zig").Level;
 pub const Typography = @import("tokens/typography.zig").Role;
 pub const Interaction = control.Interaction;

@@ -6,22 +6,41 @@ const Popup = @This();
 
 window: dvui.FloatingWidget = undefined,
 parent: dvui.Id,
+interactive: bool = true,
 
 pub fn init(self: *Popup, src: control.Source, bounds: dvui.Rect, scrim: bool, opts: dvui.Options) void {
-    self.* = .{ .parent = dvui.subwindowCurrentId() };
-    self.window.init(src, .{}, opts.override(.{ .rect = bounds }));
+    self.initAnimated(src, bounds, scrim, true, 1, opts);
+}
+
+pub fn initAnimated(
+    self: *Popup,
+    src: control.Source,
+    bounds: dvui.Rect,
+    scrim: bool,
+    interactive: bool,
+    scrim_alpha: f32,
+    opts: dvui.Options,
+) void {
+    self.* = .{
+        .parent = dvui.subwindowCurrentId(),
+        .interactive = interactive,
+    };
+    self.window.init(src, .{ .mouse_events = interactive }, opts.override(.{ .rect = bounds }));
     const wd = self.window.data();
-    // FloatingWidget normally lets outside clicks pass through. The modal must own the press before the underlying widgets process events.
-    const windows = &dvui.currentWindow().subwindows;
-    if (windows.current()) |current| current.modal = true;
-    if (dvui.firstFrame(wd.id)) dvui.focusSubwindow(wd.id, null);
-    if (scrim) {
-        const tint = color(theme.currentTheme().colors.scrim).opacity(0.32);
+    if (interactive) {
+        // FloatingWidget normally lets outside clicks pass through. The modal must own the press before underlying widgets process events.
+        const windows = &dvui.currentWindow().subwindows;
+        if (windows.current()) |current| current.modal = true;
+        if (dvui.firstFrame(wd.id)) dvui.focusSubwindow(wd.id, null);
+    }
+    if (scrim and scrim_alpha > 0.001) {
+        const tint = color(theme.currentTheme().colors.scrim).opacity(0.32 * scrim_alpha);
         control.fill(dvui.windowRectScale(), 0, tint);
     }
 }
 
 pub fn dismissed(self: *Popup, dismiss_on_outside: bool) bool {
+    if (!self.interactive) return false;
     const wd = self.window.data();
     if (dvui.focusedSubwindowId() != wd.id) return false;
     for (dvui.events()) |*event| {
