@@ -26,6 +26,7 @@ pub const icon = control.icon;
 pub const text = control.text;
 pub const label = content.label;
 pub const checkmark = control.checkmark;
+pub const chevron = control.chevron;
 pub const color = layer.color;
 
 pub fn colors() ColorScheme {

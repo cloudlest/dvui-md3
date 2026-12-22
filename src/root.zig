@@ -47,6 +47,7 @@ pub const fab = actions.fab;
 pub const extendedFab = actions.extendedFab;
 
 test {
+    _ = @import("widgets/control.zig");
     _ = actions;
 }
 

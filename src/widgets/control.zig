@@ -16,6 +16,25 @@ pub const Interaction = struct {
     opacity: f32 = 0,
 };
 
+// Track focus visibility per window so popups and non-navigation shortcuts never leave sticky rings on mouse-clicked controls.
+fn keyboardFocusVisible() bool {
+    const window = dvui.currentWindow();
+    const visible = dvui.dataGetPtrDefault(null, window.data().id, "md3_keyboard_focus", bool, false);
+    for (dvui.events()) |*e| {
+        switch (e.evt) {
+            .mouse => |mouse| if (mouse.action == .press) {
+                visible.* = false;
+            },
+            .key => |key| if (key.action != .up) switch (key.code) {
+                .tab, .up, .down, .left, .right, .home, .end => visible.* = true,
+                else => {},
+            },
+            else => {},
+        }
+    }
+    return visible.*;
+}
+
 pub fn interact(wd: *dvui.WidgetData, disabled: bool) Interaction {
     if (disabled) {
         if (dvui.captured(wd.id)) dvui.captureMouse(null, 0);
@@ -24,22 +43,10 @@ pub fn interact(wd: *dvui.WidgetData, disabled: bool) Interaction {
     }
     dvui.tabIndexSet(wd.id, wd.options.tab_index, wd.rectScale().r);
 
-    // Mouse focus is retained for keyboard activation, but the focus ring appears only after keyboard navigation.
-    const pointer_focus = dvui.dataGetPtrDefault(null, wd.id, "md3_pointer_focus", bool, false);
-    if (dvui.focusedWidgetId() != wd.id) pointer_focus.* = false;
-    for (dvui.events()) |*e| {
-        if (!dvui.eventMatchSimple(e, wd)) continue;
-        switch (e.evt) {
-            .mouse => |mouse| if (mouse.action == .press) {
-                pointer_focus.* = true;
-            },
-            .key => pointer_focus.* = false,
-            else => {},
-        }
-    }
+    const keyboard_focus = keyboardFocusVisible();
     var hovered = false;
     const clicked = dvui.clicked(wd, .{ .hovered = &hovered });
-    const focused = dvui.focusedWidgetId() == wd.id and !pointer_focus.*;
+    const focused = dvui.focusedWidgetId() == wd.id and keyboard_focus;
     var state: layer.State = .idle;
     if (hovered) state = .hovered;
     if (focused) state = .focused;
@@ -177,4 +184,67 @@ pub fn checkmark(rs: dvui.RectScale, tint: dvui.Color) void {
     path.addPoint(origin.pointToPhysical(.{ .x = 7, .y = 12.6 }));
     path.addPoint(origin.pointToPhysical(.{ .x = 14.3, .y = 5.3 }));
     dvui.Path.stroke(&.{path.build()}, .{ .thickness = 2 * scale, .color = .{ .color = tint } });
+}
+
+pub fn chevron(rs: dvui.RectScale, angle: f32, tint: dvui.Color) void {
+    const side = @min(rs.r.w, rs.r.h);
+    const scale = side / 16;
+    const center = rs.r.center();
+    const cos = @cos(angle);
+    const sin = @sin(angle);
+    const pts = [_][2]f32{ .{ -2.5, -4.5 }, .{ 2.5, 0 }, .{ -2.5, 4.5 } };
+    var path = dvui.Path.Builder.init(dvui.currentWindow().lifo());
+    defer path.deinit();
+    for (pts) |pt| {
+        path.addPoint(.{
+            .x = center.x + (pt[0] * cos - pt[1] * sin) * scale,
+            .y = center.y + (pt[0] * sin + pt[1] * cos) * scale,
+        });
+    }
+    dvui.Path.stroke(&.{path.build()}, .{
+        .thickness = 1.75 * scale,
+        .color = .{ .color = tint },
+        .join = .round,
+        .endcap_style = .round,
+    });
+}
+
+test "focus ring stays hidden after mouse clicks and non-navigation keys" {
+    const Scene = struct {
+        var first_focused = false;
+        var second_focused = false;
+
+        fn frame() !dvui.App.Result {
+            var first = begin(@src(), .{ .w = 80, .h = 40 }, "First", .{ .tag = "first" });
+            defer end(&first);
+            first_focused = interact(&first, false).focused;
+
+            var second = begin(@src(), .{ .w = 80, .h = 40 }, "Second", .{ .tag = "second" });
+            defer end(&second);
+            second_focused = interact(&second, false).focused;
+            return .ok;
+        }
+    };
+
+    var t = try dvui.testing.init(.{});
+    defer t.deinit();
+    try dvui.testing.settle(Scene.frame);
+
+    try dvui.testing.moveTo("first");
+    try dvui.testing.click(.left);
+    try dvui.testing.settle(Scene.frame);
+    try std.testing.expect(!Scene.first_focused);
+
+    try dvui.testing.pressKey(.w, .none);
+    try dvui.testing.settle(Scene.frame);
+    try std.testing.expect(!Scene.first_focused);
+
+    try dvui.testing.pressKey(.tab, .none);
+    try dvui.testing.settle(Scene.frame);
+    try std.testing.expect(Scene.second_focused);
+
+    try dvui.testing.moveTo("second");
+    try dvui.testing.click(.left);
+    try dvui.testing.settle(Scene.frame);
+    try std.testing.expect(!Scene.second_focused);
 }

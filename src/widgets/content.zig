@@ -4,13 +4,24 @@ const Role = @import("../tokens/typography.zig").Role;
 const color = @import("../tokens/layer.zig").color;
 
 pub fn label(area: dvui.RectScale, role: Role, value: []const u8, rgb: u24, centered: bool) void {
-    if (area.r.w <= 0) return;
+    if (area.r.w <= 0 or value.len == 0) return;
     const font = role.font();
+    const max_w = area.r.w / area.s;
+    var display = value;
+    var text_w = font.textSize(value).w;
+    if (text_w > max_w + 0.5) {
+        const ellipsis_w = font.textSize("…").w;
+        var end: usize = 0;
+        _ = font.textSizeEx(value, .{ .max_width = @max(0, max_w - ellipsis_w), .end_idx = &end });
+        display = std.fmt.allocPrint(dvui.currentWindow().arena(), "{s}…", .{value[0..end]}) catch value[0..end];
+        text_w = font.textSize(display).w;
+    }
+
     const clip = dvui.clip(area.r);
     defer dvui.clipSet(clip);
     var line = area;
-    if (!centered) line.r.w = font.textSize(value).w * area.s;
-    control.text(line, font, value, color(rgb));
+    if (!centered) line.r.w = text_w * area.s;
+    control.text(line, font, display, color(rgb));
 }
 
 pub const IconAction = struct {
