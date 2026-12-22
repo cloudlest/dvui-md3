@@ -107,8 +107,13 @@ const fields = @import("widgets/text_field.zig");
 pub const TextField = fields.TextField;
 pub const textField = fields.textField;
 
+const search_bars = @import("widgets/search_bar.zig");
+pub const SearchBar = search_bars.SearchBar;
+pub const searchBar = search_bars.searchBar;
+
 test {
     _ = fields;
+    _ = search_bars;
 }
 
 const indicators = @import("widgets/indicators.zig");
