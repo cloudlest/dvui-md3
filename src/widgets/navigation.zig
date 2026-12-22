@@ -16,7 +16,7 @@ pub const Destination = struct {
 };
 
 pub const Tabs = struct {
-    pub const Style = enum { primary, secondary };
+    pub const Style = enum { primary, secondary, pill };
     style: Style = .primary,
     icon_only: bool = false,
     disabled: bool = false,
@@ -120,8 +120,60 @@ fn drawTab(rs: dvui.RectScale, item: Destination, config: Tabs, state: control.I
     if (!config.icon_only) control.text(label, Role.title_small.font(), item.label, tint);
 }
 
+fn pillTabs(src: control.Source, items: []const Destination, selected: *usize, disabled: bool, opts: dvui.Options) bool {
+    const c = theme.currentTheme().colors;
+    const count: f32 = @floatFromInt(items.len);
+    const defaults = dvui.Options{
+        .name = "Tabs",
+        .role = .tab_list,
+        .min_size_content = .{ .w = 100 * count, .h = 48 },
+    };
+    var box: dvui.BoxWidget = undefined;
+    box.init(src, .{}, defaults.override(opts));
+    defer box.deinit();
+
+    const width = box.data().contentRect().w;
+    const height = box.data().contentRect().h;
+    const vh: f32 = @min(40, height);
+    const track_y = (height - vh) / 2;
+    const track_rs = box.data().contentRectScale().rectToRectScale(.{ .x = 0, .y = track_y, .w = width, .h = vh });
+    const radius = vh / 2;
+    control.fill(track_rs, radius, color(c.surface_container_high));
+    control.outline(track_rs, radius, 1, color(layer.blend(c.surface_container_high, c.outline_variant, 0.7)));
+
+    const pad: f32 = 3;
+    const inner_w = @max(1, width - 2 * pad);
+    const inner_h = @max(1, vh - 2 * pad);
+    const slot_w = inner_w / count;
+    const active_idx = @min(selected.*, items.len - 1);
+    const slide = motion.transition(box.data().id, "pill", @as(f32, @floatFromInt(active_idx)), motion.medium);
+    const indicator = track_rs.rectToRectScale(.{ .x = pad + slide * slot_w, .y = pad, .w = slot_w, .h = inner_h });
+    control.fill(indicator, inner_h / 2, color(c.secondary_container));
+
+    const before = selected.*;
+    for (items, 0..) |item, i| {
+        const item_disabled = disabled or item.disabled;
+        const slot_rect = dvui.Rect{
+            .x = pad + @as(f32, @floatFromInt(i)) * slot_w,
+            .y = track_y + pad,
+            .w = slot_w,
+            .h = inner_h,
+        };
+        const state = destination(@src(), .tab, items, i, slot_rect, selected, item_disabled);
+        const active = selected.* == i;
+        const ink_hex = if (active) c.on_secondary_container else c.on_surface_variant;
+        const ink = if (item_disabled) color(c.on_surface).opacity(layer.disabled_content) else color(ink_hex);
+        const slot_rs = box.data().contentRectScale().rectToRectScale(slot_rect);
+        if (state.opacity > 0) control.fill(slot_rs, inner_h / 2, color(ink_hex).opacity(state.opacity));
+        if (state.focused) control.focusRing(slot_rs, inner_h / 2);
+        control.text(slot_rs, Role.label_large.font(), item.label, ink);
+    }
+    return selected.* != before;
+}
+
 pub fn tabs(src: control.Source, items: []const Destination, selected: *usize, config: Tabs, opts: dvui.Options) bool {
     if (items.len == 0) return false;
+    if (config.style == .pill) return pillTabs(src, items, selected, config.disabled, opts);
     const c = theme.currentTheme().colors;
     const previous = selected.*;
     const count: f32 = @floatFromInt(items.len);
