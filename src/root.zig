@@ -57,9 +57,11 @@ pub const Divider = containers.Divider;
 pub const surface = containers.surface;
 pub const card = containers.card;
 pub const divider = containers.divider;
+pub const Reveal = @import("widgets/Reveal.zig");
 
 test {
     _ = containers;
+    _ = Reveal;
 }
 
 const selection = @import("widgets/selection.zig");
