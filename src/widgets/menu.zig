@@ -31,6 +31,7 @@ pub const Menu = struct {
     max_width: f32 = 300,
     density: Density = .standard,
     focus_first: bool = false,
+    open: ?bool = null,
 };
 
 const MenuLayout = struct {
@@ -74,22 +75,17 @@ fn menuLayout(items: []const MenuItem, config: Menu) MenuLayout {
 }
 
 pub fn menu(src: control.Source, items: []const MenuItem, config: Menu, opts: dvui.Options) Menu.Result {
-    return menuInternal(src, items, config, null, true, opts);
-}
+    if (items.len == 0) return if (config.open == false) .none else .dismiss;
 
-fn menuInternal(
-    src: control.Source,
-    items: []const MenuItem,
-    config: Menu,
-    external_progress: ?f32,
-    interactive: bool,
-    opts: dvui.Options,
-) Menu.Result {
-    if (items.len == 0) return .dismiss;
+    const id_for_anim = dvui.parentGet().extendId(src, opts.idExtra());
+    const interactive = config.open orelse true;
+    const progress = if (config.open) |is_open| blk: {
+        const value = design.motion.presence(id_for_anim, "md3_menu", is_open, design.motion.enter_duration, design.motion.exit_duration);
+        if (!is_open and value <= 0.001) return .none;
+        break :blk value;
+    } else design.motion.enter(id_for_anim, "md3_menu_enter", design.motion.enter_duration);
 
     const layout = menuLayout(items, config);
-    const id_for_enter = dvui.parentGet().extendId(src, opts.idExtra());
-    const progress = external_progress orelse design.motion.enter(id_for_enter, "md3_menu_enter", design.motion.enter_duration);
     var bounds = layout.bounds;
     const slide: f32 = (1 - progress) * (if (layout.flipped) @as(f32, 6) else -6);
     bounds.y += @round(slide);
@@ -303,16 +299,15 @@ pub fn dropdown(src: control.Source, items: []const MenuItem, selected: *usize, 
     const title = rs.rectToRectScale(.{ .x = text_x, .y = 0, .w = @max(0, width - text_x - 32), .h = vh });
     design.label(title, .label_large, label, text_ink, false);
 
-    if (!open.* and progress <= 0.001) return false;
-
     const popup = Menu{
         .anchor = rs.r,
         .min_width = width,
         .selected = selected.*,
         .density = config.density,
         .focus_first = true,
+        .open = open.*,
     };
-    switch (menuInternal(@src(), items, popup, progress, open.*, .{ .id_extra = @backingInt(input.data.id) })) {
+    switch (menu(@src(), items, popup, .{ .id_extra = @backingInt(input.data.id) })) {
         .none => {},
         .dismiss => open.* = false,
         .chosen => |index| {
