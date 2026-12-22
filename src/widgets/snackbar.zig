@@ -35,9 +35,12 @@ pub fn snackbar(src: control.Source, message: []const u8, config: Snackbar, opts
     box.init(src, .{}, defaults.override(opts));
     defer box.deinit();
     const wd = box.data();
+    const progress = design.motion.enter(wd.id, "md3_snackbar_enter", design.motion.enter_duration);
+    const prev_alpha = if (progress < 0.999) dvui.alpha(progress) else null;
+    defer if (prev_alpha) |old| dvui.alphaSet(old);
     const rs = wd.contentRectScale();
-    design.Elevation.three.shadow(rs, 4, c.shadow);
-    design.fill(rs, 4, color(c.inverse_surface));
+    design.Elevation.three.shadow(rs, design.shape.medium, c.shadow);
+    design.fill(rs, design.shape.medium, color(c.inverse_surface));
     const body = rs.rectToRectScale(.{ .x = 16, .y = 14, .w = paragraph.width, .h = height - 28 });
     paragraph.draw(body, c.inverse_on_surface);
 

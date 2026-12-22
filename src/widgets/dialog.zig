@@ -6,6 +6,7 @@ const Popup = @import("Popup.zig");
 const theme = @import("../theme.zig");
 const color = @import("../tokens/layer.zig").color;
 const Elevation = @import("../tokens/elevation.zig").Level;
+const motion = @import("../tokens/motion.zig");
 
 pub const Dialog = struct {
     pub const Result = enum { none, confirm, dismiss };
@@ -38,10 +39,16 @@ pub fn dialog(src: control.Source, config: Dialog, opts: dvui.Options) Dialog.Re
         .h = height,
     };
     const defaults = dvui.Options{ .role = .dialog, .label = .{ .text = config.title } };
+    const enter_id = dvui.parentGet().extendId(src, opts.idExtra());
+    const progress = motion.enter(enter_id, "md3_dialog_enter", motion.enter_duration);
+    var animated_rect = rect;
+    if (!config.full_screen) animated_rect.y += @round((1 - progress) * 16);
     var popup: Popup = undefined;
-    popup.init(src, rect, !config.full_screen, defaults.override(opts));
+    popup.initAnimated(src, animated_rect, !config.full_screen, true, progress, defaults.override(opts));
     var result: Dialog.Result = .none;
     defer popup.deinit(result != .none);
+    const prev_alpha = if (progress < 0.999) dvui.alpha(progress) else null;
+    defer if (prev_alpha) |old| dvui.alphaSet(old);
     const rs = popup.window.data().contentRectScale();
     const c = theme.currentTheme().colors;
     if (config.full_screen) {
@@ -80,6 +87,70 @@ pub fn dialog(src: control.Source, config: Dialog, opts: dvui.Options) Dialog.Re
     } else body.draw(rs.rectToRectScale(body_rect), c.on_surface_variant);
     if (popup.dismissed(config.dismiss_on_outside)) result = .dismiss;
     return result;
+}
+
+pub const CustomDialog = struct {
+    title: ?[]const u8 = null,
+    width: f32 = 554,
+    height: f32 = 360,
+    radius: f32 = 28,
+    fill: ?u24 = null,
+    dismiss_on_outside: bool = false,
+};
+
+pub const DialogFrame = struct {
+    popup: Popup,
+    prev_alpha: ?f32,
+    dismiss_on_outside: bool,
+    width: f32,
+    height: f32,
+
+    pub fn end(self: *DialogFrame, closing: bool) bool {
+        defer if (dvui.widgetIsAllocated(self)) dvui.widgetFree(self);
+        const did_dismiss = self.popup.dismissed(self.dismiss_on_outside);
+        if (self.prev_alpha) |old| dvui.alphaSet(old);
+        self.popup.deinit(closing or did_dismiss);
+        return did_dismiss;
+    }
+};
+
+pub fn dialogBegin(src: control.Source, config: CustomDialog, opts: dvui.Options) *DialogFrame {
+    const screen = Popup.viewport(opts);
+    const width = @min(@max(1, screen.w - 32), config.width);
+    const height = @min(@max(1, screen.h - 32), config.height);
+    const enter_id = dvui.parentGet().extendId(src, opts.idExtra());
+    const progress = motion.enter(enter_id, "md3_dialog_enter", motion.enter_duration);
+    const rect = dvui.Rect{
+        .x = screen.x + (screen.w - width) / 2,
+        .y = screen.y + (screen.h - height) / 2 + @round((1 - progress) * 16),
+        .w = width,
+        .h = height,
+    };
+
+    const defaults = dvui.Options{
+        .role = .dialog,
+        .label = if (config.title) |title| .{ .text = title } else null,
+    };
+    const frame = dvui.widgetAlloc(DialogFrame);
+    frame.* = .{
+        .popup = undefined,
+        .prev_alpha = null,
+        .dismiss_on_outside = config.dismiss_on_outside,
+        .width = width,
+        .height = height,
+    };
+    frame.popup.initAnimated(src, rect, true, true, progress, defaults.override(opts));
+    frame.prev_alpha = if (progress < 0.999) dvui.alpha(progress) else null;
+
+    const c = theme.currentTheme().colors;
+    const rs = frame.popup.window.data().contentRectScale();
+    Elevation.three.shadow(rs, config.radius, c.shadow);
+    control.fill(rs, config.radius, color(config.fill orelse c.surface_container_high));
+    if (config.title) |title| {
+        const title_rect = rs.rectToRectScale(.{ .x = 26, .y = 16, .w = @max(0, width - 52), .h = 40 });
+        content.label(title_rect, .headline_small, title, c.on_surface, false);
+    }
+    return frame;
 }
 
 test "dialogs keep focus inside and restore the opener on dismissal" {

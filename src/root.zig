@@ -151,7 +151,10 @@ test {
 pub const TextAction = @import("widgets/content.zig").TextAction;
 const dialogs = @import("widgets/dialog.zig");
 pub const Dialog = dialogs.Dialog;
+pub const CustomDialog = dialogs.CustomDialog;
+pub const DialogFrame = dialogs.DialogFrame;
 pub const dialog = dialogs.dialog;
+pub const dialogBegin = dialogs.dialogBegin;
 
 test {
     _ = dialogs;
