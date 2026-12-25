@@ -49,9 +49,14 @@ pub const iconButton = actions.iconButton;
 pub const fab = actions.fab;
 pub const extendedFab = actions.extendedFab;
 
+const split_buttons = @import("widgets/split_button.zig");
+pub const SplitButton = split_buttons.SplitButton;
+pub const splitButton = split_buttons.splitButton;
+
 test {
     _ = @import("widgets/control.zig");
     _ = actions;
+    _ = split_buttons;
 }
 
 const containers = @import("widgets/containers.zig");
@@ -97,13 +102,13 @@ test {
     _ = chips;
 }
 
-const segments = @import("widgets/segments.zig");
-pub const Segment = segments.Segment;
-pub const SegmentedButton = segments.SegmentedButton;
-pub const segmentedButton = segments.segmentedButton;
+const connected = @import("widgets/connected_buttons.zig");
+pub const ConnectedItem = connected.ConnectedItem;
+pub const ConnectedButtons = connected.ConnectedButtons;
+pub const connectedButtons = connected.connectedButtons;
 
 test {
-    _ = segments;
+    _ = connected;
 }
 
 const fields = @import("widgets/text_field.zig");

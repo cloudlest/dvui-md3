@@ -3,6 +3,7 @@ const dvui = @import("dvui");
 const theme = @import("../theme.zig");
 const layer = @import("../tokens/layer.zig");
 const motion = @import("../tokens/motion.zig");
+const shape = @import("../tokens/shape.zig");
 const Elevation = @import("../tokens/elevation.zig").Level;
 const color = layer.color;
 
@@ -56,7 +57,7 @@ pub fn interact(wd: *dvui.WidgetData, disabled: bool) Interaction {
         .clicked = clicked,
         .focused = focused,
         .state = state,
-        .opacity = motion.transition(wd.id, "md3_state", state.opacity(), motion.short),
+        .opacity = std.math.clamp(motion.transitionFast(wd.id, "md3_state", state.opacity()), 0, 1),
     };
 }
 
@@ -78,22 +79,39 @@ pub fn end(wd: *dvui.WidgetData) void {
 }
 
 pub fn fill(rs: dvui.RectScale, radius: f32, tint: dvui.Color) void {
-    rs.r.fill(.round(radius * rs.s), .{ .color = .{ .color = tint }, .fade = 1 });
+    fillCorners(rs, .all(radius), tint);
+}
+
+pub fn fillCorners(rs: dvui.RectScale, corners: shape.Corners, tint: dvui.Color) void {
+    const max_r = @min(rs.r.w, rs.r.h) / (2 * @max(rs.s, 0.001));
+    rs.r.fill(corners.clamped(max_r).physical(rs.s), .{ .color = .{ .color = tint }, .fade = 1 });
 }
 
 pub fn outline(rs: dvui.RectScale, radius: f32, width: f32, tint: dvui.Color) void {
-    const inset = width * rs.s / 2;
-    const rect = rs.r.insetAll(inset);
-    rect.stroke(.round(@max(0, radius * rs.s - inset)), .{
+    outlineCorners(rs, .all(radius), width, tint);
+}
+
+pub fn outlineCorners(rs: dvui.RectScale, corners: shape.Corners, width: f32, tint: dvui.Color) void {
+    const max_r = @min(rs.r.w, rs.r.h) / (2 * @max(rs.s, 0.001));
+    const inset_dp = width * 0.5;
+    const rect = rs.r.insetAll(inset_dp * rs.s);
+    const adjusted = corners.clamped(max_r).inset(inset_dp).physical(rs.s);
+    rect.stroke(adjusted, .{
         .color = .{ .color = tint },
         .thickness = width * rs.s,
     });
 }
 
 pub fn focusRing(rs: dvui.RectScale, radius: f32) void {
+    focusRingCorners(rs, .all(radius));
+}
+
+pub fn focusRingCorners(rs: dvui.RectScale, corners: shape.Corners) void {
+    const max_r = @min(rs.r.w, rs.r.h) / (2 * @max(rs.s, 0.001));
     const rect = rs.r.outsetAll(3.5 * rs.s);
     const tint = color(theme.currentTheme().colors.secondary);
-    rect.stroke(.round((radius + 3.5) * rs.s), .{
+    const adjusted = corners.clamped(max_r).outset(3.5).physical(rs.s);
+    rect.stroke(adjusted, .{
         .color = .{ .color = tint },
         .thickness = 3 * rs.s,
     });
@@ -103,25 +121,36 @@ pub const Paint = struct {
     fill_color: ?u24 = null,
     ink: u24,
     border: ?u24 = null,
+    border_width: f32 = 1,
     elevation: Elevation = .zero,
 
     pub fn draw(self: Paint, rs: dvui.RectScale, radius: f32, state: Interaction, disabled: bool) dvui.Color {
+        return self.drawCorners(rs, .all(radius), state, disabled);
+    }
+
+    pub fn drawCorners(
+        self: Paint,
+        rs: dvui.RectScale,
+        corners: shape.Corners,
+        state: Interaction,
+        disabled: bool,
+    ) dvui.Color {
         const c = theme.currentTheme().colors;
         if (disabled) {
             const muted = color(c.on_surface);
-            if (self.fill_color != null) fill(rs, radius, muted.opacity(layer.disabled_container));
-            if (self.border != null) outline(rs, radius, 1, muted.opacity(layer.disabled_container));
+            if (self.fill_color != null) fillCorners(rs, corners, muted.opacity(layer.disabled_container));
+            if (self.border != null) outlineCorners(rs, corners, self.border_width, muted.opacity(layer.disabled_container));
             return muted.opacity(layer.disabled_content);
         }
 
-        self.elevation.shadow(rs, radius, c.shadow);
+        self.elevation.shadowCorners(rs, corners, c.shadow);
         if (self.fill_color) |base| {
-            fill(rs, radius, color(layer.blend(base, self.ink, state.opacity)));
+            fillCorners(rs, corners, color(layer.blend(base, self.ink, state.opacity)));
         } else if (state.opacity > 0) {
-            fill(rs, radius, color(self.ink).opacity(state.opacity));
+            fillCorners(rs, corners, color(self.ink).opacity(state.opacity));
         }
-        if (self.border) |border| outline(rs, radius, 1, color(border));
-        if (state.focused) focusRing(rs, radius);
+        if (self.border) |border| outlineCorners(rs, corners, self.border_width, color(border));
+        if (state.focused) focusRingCorners(rs, corners);
         return color(self.ink);
     }
 };

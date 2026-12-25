@@ -225,13 +225,13 @@ fn toolbar(self: *Showcase) void {
         if (parseSeed(self.hex)) |seed| self.appearance.seed = seed;
         dvui.refresh(null, @src(), null);
     }
-    const levels = [_]md3.Segment{
+    const levels = [_]md3.ConnectedItem{
         .{ .label = "Standard", .tag = "standard" },
         .{ .label = "Medium", .tag = "medium" },
         .{ .label = "High", .tag = "high" },
     };
-    const config = md3.SegmentedButton{ .selection = .{ .single = &self.appearance.contrast } };
-    _ = md3.segmentedButton(@src(), &levels, config, at(610, 24, 342, 48));
+    const config = md3.ConnectedButtons{ .selection = .{ .single = &self.appearance.contrast } };
+    _ = md3.connectedButtons(@src(), &levels, config, at(610, 24, 342, 48));
     caption(984, 38, .label_large, "Dark", c.on_surface);
     const moon = md3.Switch{ .on_icon = glyph("Dark", icons.moon) };
     _ = md3.switchButton(@src(), &self.appearance.dark, moon, tagged("dark", at(1036, 24, 52, 48)));
@@ -329,7 +329,7 @@ fn actions(self: *Showcase) void {
     {
         const buttons = row(@src(), 384, 108);
         defer buttons.deinit();
-        const sizes = [_]md3.Fab.Size{ .small, .regular, .large, .regular };
+        const sizes = [_]md3.Fab.Size{ .small, .normal, .large, .normal };
         const fills = [_]md3.Fab.Style{ .primary, .secondary, .tertiary, .surface };
         for (sizes, fills, 0..) |fab_size, style, i| {
             const config = md3.Fab{ .size = fab_size, .style = style, .disabled = self.disabled, .lowered = self.lowered };
@@ -374,13 +374,13 @@ fn surfaces(self: *Showcase) void {
 }
 
 fn contentPicker(src: Source, selected: *usize, y: f32) void {
-    const modes = [_]md3.Segment{
+    const modes = [_]md3.ConnectedItem{
         .{ .label = "Both" },
         .{ .label = "Text", .tag = "text-only" },
         .{ .label = "Icons", .tag = "icons-only" },
     };
-    const config = md3.SegmentedButton{ .selection = .{ .single = selected }, .show_check = false };
-    _ = md3.segmentedButton(src, &modes, config, at(476, y, 308, 48));
+    const config = md3.ConnectedButtons{ .selection = .{ .single = selected }, .show_check = false };
+    _ = md3.connectedButtons(src, &modes, config, at(476, y, 308, 48));
 }
 
 fn selection(self: *Showcase) void {
@@ -405,7 +405,7 @@ fn selection(self: *Showcase) void {
     caption(432, 328, .body_small, "Discrete", c.on_surface_variant);
     caption(0, 392, .title_medium, "Segmented buttons", c.primary);
     contentPicker(@src(), &self.segment_style, 380);
-    var days = [_]md3.Segment{
+    var days = [_]md3.ConnectedItem{
         .{ .label = "Day", .icon = glyph("Day", icons.list) },
         .{ .label = "Week", .icon = glyph("Week", icons.grid) },
         .{ .label = "Month", .icon = glyph("Month", icons.calendar) },
@@ -414,14 +414,14 @@ fn selection(self: *Showcase) void {
         if (self.segment_style == 1) day.icon = null;
         day.icon_only = self.segment_style == 2;
     }
-    var config = md3.SegmentedButton{
+    var config = md3.ConnectedButtons{
         .selection = .{ .single = &self.single },
         .show_check = self.segment_style != 2,
         .disabled = self.disabled,
     };
-    _ = md3.segmentedButton(@src(), &days, config, at(0, 446, 334, 48));
+    _ = md3.connectedButtons(@src(), &days, config, at(0, 446, 334, 48));
     config.selection = .{ .multiple = &self.multiple };
-    _ = md3.segmentedButton(@src(), &days, config, at(410, 446, 334, 48));
+    _ = md3.connectedButtons(@src(), &days, config, at(410, 446, 334, 48));
     caption(0, 514, .body_small, "Single selection", c.on_surface_variant);
     caption(410, 514, .body_small, "Multiple selection", c.on_surface_variant);
 }
@@ -485,11 +485,11 @@ fn fieldsAndChips(self: *Showcase) void {
 fn navigation(self: *Showcase) void {
     const c = design.colors();
     const styles = [_]md3.TopAppBar.Style{ .small, .centered, .medium, .large };
-    const variants = [_]md3.Segment{
+    const variants = [_]md3.ConnectedItem{
         .{ .label = "Small" }, .{ .label = "Centered" }, .{ .label = "Medium" }, .{ .label = "Large" },
     };
-    const choice = md3.SegmentedButton{ .selection = .{ .single = &self.bar_style }, .show_check = false };
-    _ = md3.segmentedButton(@src(), &variants, choice, at(0, 58, 416, 48));
+    const choice = md3.ConnectedButtons{ .selection = .{ .single = &self.bar_style }, .show_check = false };
+    _ = md3.connectedButtons(@src(), &variants, choice, at(0, 58, 416, 48));
     _ = md3.switchButton(@src(), &self.scrolled, .{}, at(468, 58, 52, 48));
     caption(532, 72, .label_large, "Scrolled", c.on_surface);
     _ = md3.switchButton(@src(), &self.labels, .{}, at(648, 58, 52, 48));

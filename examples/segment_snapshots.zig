@@ -11,7 +11,7 @@ const tags = [_][]const u8{ "day", "week", "month" };
 
 fn sample() !dvui.App.Result {
     Sheet.background();
-    var items = [_]md3.Segment{
+    var items = [_]md3.ConnectedItem{
         .{ .label = "Day", .tag = tags[0] },
         .{ .label = "Week", .tag = tags[1] },
         .{ .label = "Month", .tag = tags[2] },
@@ -24,12 +24,12 @@ fn sample() !dvui.App.Result {
     }
     var single: usize = row % 3;
     var multiple = [_]bool{ true, false, true };
-    const config = md3.SegmentedButton{
+    const config = md3.ConnectedButtons{
         .selection = if (row < 3) .{ .single = &single } else .{ .multiple = &multiple },
         .show_check = row < 4,
         .disabled = disabled,
     };
-    _ = md3.segmentedButton(@src(), &items, config, .{ .gravity_x = 0.5, .gravity_y = 0.5 });
+    _ = md3.connectedButtons(@src(), &items, config, .{ .gravity_x = 0.5, .gravity_y = 0.5 });
     return .ok;
 }
 
