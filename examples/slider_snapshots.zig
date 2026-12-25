@@ -3,9 +3,10 @@ const md3 = @import("md3");
 const dvui = md3.dvui;
 const Sheet = @import("Sheet.zig");
 
-const positions = [_]f32{ 35, 0, 50, 100, 75 };
-const width = 212;
-const height = 120;
+const positions = [_]f32{ 35, 0, 50, 100, 75, 40 };
+const sizes = [_]md3.Slider.Size{ .xs, .s, .m, .l, .s, .xl };
+const width = 244;
+const height = 204;
 var sheet: Sheet = .{};
 var config: md3.Slider = .{};
 var value: f32 = 0;
@@ -38,7 +39,14 @@ pub fn render() !void {
         defer sheet.deinit();
         for (positions, 0..) |start, i| {
             const y = 32 + @as(f32, @floatFromInt(i)) * height;
-            config = .{ .intervals = if (i == 0) 0 else 8, .show_label = i != 4 };
+            const slider_size = sizes[i];
+            const has_icon = slider_size == .m or slider_size == .l or slider_size == .xl;
+            config = .{
+                .size = slider_size,
+                .intervals = if (i == 0 or i == 5) 0 else 8,
+                .show_label = i != 4,
+                .leading_icon = if (has_icon) .{ .name = "Level", .tvg = dvui.entypo.sound } else null,
+            };
             for (Sheet.states, 0..) |state, j| {
                 value = start;
                 config.disabled = state == .disabled;
@@ -46,7 +54,7 @@ pub fn render() !void {
             }
             config.disabled = false;
             try Sheet.interact(sample, "target", .pressed);
-            const destination = dvui.Point.Physical{ .x = size.w / 2 + 38, .y = size.h / 2 };
+            const destination = dvui.Point.Physical{ .x = size.w / 2 + 47, .y = size.h / 2 };
             _ = try t.window.addEventMouseMotion(.{ .pt = destination });
             try dvui.testing.settle(sample);
             try std.testing.expectApproxEqAbs(75, value, 0.01);

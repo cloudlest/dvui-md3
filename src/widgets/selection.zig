@@ -1,8 +1,6 @@
 const std = @import("std");
 const dvui = @import("dvui");
 const theme = @import("../theme.zig");
-const space = @import("../color/space.zig");
-const Contrast = @import("../color/Contrast.zig");
 const ColorScheme = @import("../color/ColorScheme.zig");
 const layer = @import("../tokens/layer.zig");
 const motion = @import("../tokens/motion.zig");
@@ -23,7 +21,10 @@ pub const RadioButton = struct {
 };
 
 pub const Switch = struct {
+    pub const Icons = enum { none, checked, both };
+
     disabled: bool = false,
+    icons: Icons = .none,
     on_icon: ?control.Icon = null,
     off_icon: ?control.Icon = null,
 };
@@ -59,6 +60,7 @@ fn selectionInk(rs: dvui.RectScale, state: control.Interaction, selected: bool, 
 pub fn checkbox(src: Source, value: *CheckState, config: Checkbox, opts: dvui.Options) bool {
     var wd = begin(src, .check_box, opts);
     defer control.end(&wd);
+
     const state = control.interact(&wd, config.disabled);
     if (state.clicked) value.* = if (value.* == .checked) .unchecked else .checked;
     const selected = value.* != .unchecked;
@@ -67,20 +69,25 @@ pub fn checkbox(src: Source, value: *CheckState, config: Checkbox, opts: dvui.Op
 
     const box = centered(wd.contentRectScale(), 18, 18);
     const ink = selectionInk(box, state, selected, config);
-    const duration: i32 = if (selected) 350_000 else 150_000;
-    const progress = motion.transition(wd.id, "check", if (selected) 1 else 0, duration);
-    if (progress < 1) control.outline(box, 2, 2, ink);
-    if (progress > 0) {
+    const raw = if (selected)
+        motion.transitionFastSpatial(wd.id, "check", 1)
+    else
+        motion.transitionFast(wd.id, "check", 0);
+    const progress = std.math.clamp(raw, 0, 1.08);
+
+    if (progress < 0.999) control.outline(box, 2, 2, ink);
+    if (progress > 0.001) {
         const side = 18 * progress;
         const mark = centered(box, side, side);
         control.fill(mark, 2, ink);
         const c = theme.currentTheme().colors;
         const foreground = if (config.invalid) c.on_error else c.on_primary;
         const tint = color(if (config.disabled) c.surface else foreground);
+        const mark_scale = std.math.clamp(progress, 0, 1);
         if (mixed) {
-            control.fill(centered(box, 10 * progress, 2 * progress), 0, tint);
+            control.fill(centered(box, 10 * mark_scale, 2 * mark_scale), 1, tint);
         } else {
-            control.checkmark(mark, tint);
+            control.checkmark(centered(box, 18 * mark_scale, 18 * mark_scale), tint);
         }
     }
     return state.clicked;
@@ -89,82 +96,191 @@ pub fn checkbox(src: Source, value: *CheckState, config: Checkbox, opts: dvui.Op
 pub fn radioButton(src: Source, selected: bool, config: RadioButton, opts: dvui.Options) bool {
     var wd = begin(src, .radio_button, opts);
     defer control.end(&wd);
+
     const state = control.interact(&wd, config.disabled);
     const active = selected or state.clicked;
     control.toggleNode(&wd, active, config.disabled);
+
     const ring = centered(wd.contentRectScale(), 20, 20);
     const ink = selectionInk(ring, state, active, .{ .disabled = config.disabled });
     control.outline(ring, 10, 2, ink);
-    const dot = motion.transition(wd.id, "dot", if (active) 10 else 0, motion.medium);
-    if (dot > 0) control.fill(centered(ring, dot, dot), dot / 2, ink);
+
+    const raw_dot = if (active)
+        motion.transitionFastSpatial(wd.id, "dot", 10)
+    else
+        motion.transitionFast(wd.id, "dot", 0);
+    const dot = std.math.clamp(raw_dot, 0, 12);
+    if (dot > 0.1) control.fill(centered(ring, dot, dot), dot * 0.5, ink);
     return state.clicked;
 }
 
-fn thumbIcon(c: ColorScheme, idle: bool) u24 {
-    if (!idle) return c.on_primary_container;
-    // High contrast can move both foreground roles to the same end of the tone scale.
-    const background = space.dot(space.toLinear(c.on_primary), space.luminance);
-    const icon = space.dot(space.toLinear(c.on_primary_container), space.luminance);
-    if (Contrast.ratioOfYs(background, icon) < 3) return c.primary;
-    return c.on_primary_container;
+fn drawCross(rs: dvui.RectScale, tint: dvui.Color) void {
+    const scale = rs.r.w / 16;
+    const origin = dvui.RectScale{ .r = rs.r, .s = scale };
+    inline for (.{
+        .{ .{ 4.2, 4.2 }, .{ 11.8, 11.8 } },
+        .{ .{ 11.8, 4.2 }, .{ 4.2, 11.8 } },
+    }) |seg| {
+        var path = dvui.Path.Builder.init(dvui.currentWindow().lifo());
+        defer path.deinit();
+        path.addPoint(origin.pointToPhysical(.{ .x = seg[0][0], .y = seg[0][1] }));
+        path.addPoint(origin.pointToPhysical(.{ .x = seg[1][0], .y = seg[1][1] }));
+        dvui.Path.stroke(&.{path.build()}, .{
+            .thickness = 1.8 * scale,
+            .color = .{ .color = tint },
+            .endcap_style = .round,
+        });
+    }
+}
+
+fn thumbIconRole(c: ColorScheme, idle: bool) u24 {
+    return if (idle) c.on_on_primary else c.on_primary_container;
 }
 
 pub fn switchButton(src: Source, value: *bool, config: Switch, opts: dvui.Options) bool {
     var wd = begin(src, .ak_switch, opts);
     defer control.end(&wd);
+
+    const drag_start = dvui.dataGetPtrDefault(null, wd.id, "md3_sw_drag_x", f32, std.math.nan(f32));
+    const swiped = dvui.dataGetPtrDefault(null, wd.id, "md3_sw_swiped", bool, false);
+    var changed = false;
+
+    if (!config.disabled) {
+        for (dvui.events()) |*e| {
+            if (!dvui.eventMatchSimple(e, &wd)) continue;
+            switch (e.evt) {
+                .mouse => |me| {
+                    if (me.action == .press and me.button.pointer()) {
+                        drag_start.* = me.p.x;
+                        swiped.* = false;
+                    } else if (me.action == .motion and !std.math.isNan(drag_start.*)) {
+                        const dx = (me.p.x - drag_start.*) / wd.contentRectScale().s;
+                        if (dx > 16 and !value.*) {
+                            value.* = true;
+                            swiped.* = true;
+                            changed = true;
+                        } else if (dx < -16 and value.*) {
+                            value.* = false;
+                            swiped.* = true;
+                            changed = true;
+                        }
+                    }
+                },
+                .key => |key| if (key.action == .down) switch (key.code) {
+                    .left => {
+                        if (value.*) {
+                            value.* = false;
+                            changed = true;
+                        }
+                        e.handle(@src(), &wd);
+                    },
+                    .right => {
+                        if (!value.*) {
+                            value.* = true;
+                            changed = true;
+                        }
+                        e.handle(@src(), &wd);
+                    },
+                    else => {},
+                },
+                else => {},
+            }
+        }
+    }
+
     const state = control.interact(&wd, config.disabled);
-    if (state.clicked) value.* = !value.*;
+    if (state.clicked) {
+        if (!swiped.*) {
+            value.* = !value.*;
+            changed = true;
+        }
+        drag_start.* = std.math.nan(f32);
+        swiped.* = false;
+    }
+
     const on = value.*;
     control.toggleNode(&wd, on, config.disabled);
 
     const track = centered(wd.contentRectScale(), 52, 32);
     const c = theme.currentTheme().colors;
-    const progress = motion.transition(wd.id, "thumb", if (on) 1 else 0, motion.long);
+    const spatial_pos = motion.transitionFastSpatial(wd.id, "thumb", if (on) 1 else 0);
+    const color_t = std.math.clamp(motion.transitionEffects(wd.id, "track", if (on) 1 else 0), 0, 1);
+
     const off_track = color(c.surface_container_highest);
     const muted = color(c.on_surface);
     const track_fill = if (config.disabled)
-        off_track.lerp(muted, progress).opacity(layer.disabled_container)
+        off_track.lerp(muted, color_t).opacity(layer.disabled_container)
     else
-        off_track.lerp(color(c.primary), progress);
+        off_track.lerp(color(c.primary), color_t);
     control.fill(track, 16, track_fill);
-    if (progress < 1) {
+
+    if (color_t < 0.999) {
         const border = if (config.disabled) muted.opacity(layer.disabled_container) else color(c.outline);
-        control.outline(track, 16, 2, border.opacity(1 - progress));
+        control.outline(track, 16, 2, border.opacity(1 - color_t));
     }
     if (state.focused) control.focusRing(track, 16);
 
-    const glyph = if (on) config.on_icon else config.off_icon;
-    const pressed = state.state == .pressed;
-    const resting: f32 = if (on or glyph != null) 24 else 16;
-    const size = motion.transition(wd.id, "diameter", if (pressed) 28 else resting, if (pressed) motion.short else 250_000);
+    const show_on_glyph = config.on_icon != null or config.icons != .none;
+    const show_off_glyph = config.off_icon != null or config.icons == .both;
+    const has_active_glyph = if (on) show_on_glyph else show_off_glyph;
+
+    const pressed = !config.disabled and state.state == .pressed;
+    const resting: f32 = if (on or show_off_glyph) 24 else 16;
+    const size = std.math.clamp(
+        motion.transitionFastSpatial(wd.id, "diameter", if (pressed) 28 else resting),
+        12,
+        30,
+    );
+
     var thumb = centered(track, size, size);
-    thumb.r.x += (20 * progress - 10) * track.s;
+    const offset_dp = std.math.clamp(20 * spatial_pos - 10, -13, 13);
+    thumb.r.x += offset_dp * track.s;
+
     if (state.opacity > 0) {
         const halo = color(if (on) c.primary else c.on_surface);
-        control.fill(centered(thumb, 40, 40), 20, halo.opacity(state.opacity));
+        control.fill(centered(thumb, 48, 48), 24, halo.opacity(state.opacity));
     }
 
     const idle = state.state == .idle;
     const off_thumb = color(if (idle) c.outline else c.on_surface_variant);
-    const on_thumb = color(if (idle) c.on_primary else c.primary_container);
+    const on_thumb = color(if (idle and !state.focused) c.on_primary else c.primary_container);
     const handle = if (config.disabled)
-        muted.opacity(layer.disabled_content).lerp(color(c.surface), progress)
+        muted.opacity(layer.disabled_content).lerp(color(c.surface), color_t)
     else
-        off_thumb.lerp(on_thumb, progress);
-    control.fill(thumb, size / 2, handle);
-    if (glyph) |icon| {
-        const ink = if (on) color(thumbIcon(c, idle)) else off_track;
-        const disabled_ink = if (on) muted else off_track;
-        const tint = if (config.disabled) disabled_ink.opacity(layer.disabled_content) else ink;
-        control.icon(centered(thumb, 16, 16), icon, tint);
+        off_thumb.lerp(on_thumb, color_t);
+    control.fill(thumb, size * 0.5, handle);
+
+    if (has_active_glyph) {
+        const ink = if (on) color(thumbIconRole(c, idle and !state.focused)) else off_track;
+        const disabled_ink = if (on) muted.opacity(layer.disabled_content) else off_track.opacity(layer.disabled_content);
+        const tint = if (config.disabled) disabled_ink else ink;
+        const icon_rs = centered(thumb, 16, 16);
+        if (on) {
+            if (config.on_icon) |glyph| {
+                control.icon(icon_rs, glyph, tint);
+            } else {
+                control.checkmark(icon_rs, tint);
+            }
+        } else {
+            if (config.off_icon) |glyph| {
+                control.icon(icon_rs, glyph, tint);
+            } else {
+                drawCross(icon_rs, tint);
+            }
+        }
     }
-    return state.clicked;
+
+    return changed;
 }
 
-test "idle switch icons remain distinct from the thumb at high contrast" {
+test "idle switch icons maintain 6:1 or better contrast against on_primary via on_on_primary" {
+    const Contrast = @import("../color/Contrast.zig");
+    const Hct = @import("../color/Hct.zig");
     for ([_]bool{ false, true }) |dark| {
-        const c = theme.Theme.fromSeed(0x9e275c, dark, .high).colors;
-        try std.testing.expectEqual(c.primary, thumbIcon(c, true));
+        const c = theme.Theme.fromVariant(0x9e275c, .expressive, dark, .high).colors;
+        const thumb_tone = Hct.fromRgb(c.on_primary).tone;
+        const icon_tone = Hct.fromRgb(thumbIconRole(c, true)).tone;
+        try std.testing.expect(Contrast.ratioOfTones(thumb_tone, icon_tone) >= 6.0);
     }
 }
 
@@ -177,7 +293,7 @@ test "mixed checkbox, switch and radio group respond to keyboard and pointer act
 
         fn frame() !dvui.App.Result {
             _ = checkbox(@src(), &check, .{ .disabled = disabled }, .{ .tag = "check" });
-            _ = switchButton(@src(), &enabled, .{ .disabled = disabled }, .{ .tag = "switch" });
+            _ = switchButton(@src(), &enabled, .{ .disabled = disabled, .icons = .checked }, .{ .tag = "switch" });
             for ([_][]const u8{ "first", "second" }, 0..) |tag, index| {
                 const opts = dvui.Options{ .tag = tag, .id_extra = index };
                 if (radioButton(@src(), selected == index, .{ .disabled = disabled }, opts)) selected = index;

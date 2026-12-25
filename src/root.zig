@@ -125,9 +125,15 @@ test {
 }
 
 const indicators = @import("widgets/indicators.zig");
+pub const WavyLinearProgress = indicators.WavyLinearProgress;
+pub const LoadingIndicator = indicators.LoadingIndicator;
+pub const DecorativeShape = indicators.DecorativeShape;
 pub const badge = indicators.badge;
 pub const linearProgress = indicators.linearProgress;
+pub const wavyLinearProgress = indicators.wavyLinearProgress;
 pub const circularProgress = indicators.circularProgress;
+pub const loadingIndicator = indicators.loadingIndicator;
+pub const decorativeShape = indicators.decorativeShape;
 
 test {
     _ = indicators;
