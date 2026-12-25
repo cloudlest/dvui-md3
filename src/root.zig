@@ -68,9 +68,25 @@ pub const card = containers.card;
 pub const divider = containers.divider;
 pub const Reveal = @import("widgets/Reveal.zig");
 
+const lists = @import("widgets/list.zig");
+pub const ListItem = lists.ListItem;
+pub const ListItemFrame = lists.ListItemFrame;
+pub const listItem = lists.listItem;
+pub const listItemBegin = lists.listItemBegin;
+
+const sheets = @import("widgets/sheets.zig");
+pub const BottomSheet = sheets.BottomSheet;
+pub const BottomSheetFrame = sheets.BottomSheetFrame;
+pub const SideSheet = sheets.SideSheet;
+pub const SideSheetFrame = sheets.SideSheetFrame;
+pub const bottomSheetBegin = sheets.bottomSheetBegin;
+pub const sideSheetBegin = sheets.sideSheetBegin;
+
 test {
     _ = containers;
     _ = Reveal;
+    _ = lists;
+    _ = sheets;
 }
 
 const selection = @import("widgets/selection.zig");
@@ -96,7 +112,10 @@ test {
 
 const chips = @import("widgets/chips.zig");
 pub const Chip = chips.Chip;
+pub const ChipOption = chips.ChipOption;
+pub const ChipChooser = chips.ChipChooser;
 pub const chip = chips.chip;
+pub const chipChooser = chips.chipChooser;
 
 test {
     _ = chips;
@@ -113,7 +132,9 @@ test {
 
 const fields = @import("widgets/text_field.zig");
 pub const TextField = fields.TextField;
+pub const TextFieldMultiline = fields.TextFieldMultiline;
 pub const textField = fields.textField;
+pub const textFieldMultiline = fields.textFieldMultiline;
 
 const search_bars = @import("widgets/search_bar.zig");
 pub const SearchBar = search_bars.SearchBar;

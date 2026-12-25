@@ -2,12 +2,30 @@ const md3 = @import("md3");
 const dvui = md3.dvui;
 const Sheet = @import("Sheet.zig");
 
-pub const count = 12;
+pub const count = 14;
 const mail = md3.Icon{ .name = "Mail", .tvg = dvui.entypo.mail };
 const warning = md3.Icon{ .name = "Warning", .tvg = dvui.entypo.warning };
 const eye = md3.Icon{ .name = "Reveal", .tvg = dvui.entypo.eye };
+const note_icon = md3.Icon{ .name = "Note", .tvg = dvui.entypo.pencil };
 
 pub fn draw(index: usize, disabled: bool, opts: dvui.Options) void {
+    if (index >= 12) {
+        var multi_buf: [160]u8 = @splat(0);
+        const sample_txt = "Expressive multiline\nAdapts row height cleanly.";
+        @memcpy(multi_buf[0..sample_txt.len], sample_txt);
+        _ = md3.textFieldMultiline(@src(), &multi_buf, .{
+            .style = if (index == 12) .filled else .outlined,
+            .label = "Project brief",
+            .leading = if (index == 13) note_icon else null,
+            .supporting = "Markdown supported",
+            .max_chars = 140,
+            .min_rows = 2,
+            .max_rows = 4,
+            .disabled = disabled,
+        }, opts);
+        return;
+    }
+
     const row = index % 6;
     const contents = [_][]const u8{ "", "Málaga", "avery@example.org", "avery@", "example", "avery+material-design@example.org" };
     var buffer: [80]u8 = @splat(0);
@@ -33,5 +51,5 @@ pub fn draw(index: usize, disabled: bool, opts: dvui.Options) void {
 }
 
 pub fn render() !void {
-    try Sheet.grid("fields", @This(), 264, 104);
+    try Sheet.grid("fields", @This(), 268, 128);
 }
