@@ -35,7 +35,7 @@ pub fn render() !void {
     state = .{};
     last_action = .none;
     try dvui.testing.settle(frame);
-    inline for (.{ "Actions", "Surfaces", "Selection", "Fields", "Navigation", "Feedback", "Tokens" }, 0..) |name, i| {
+    inline for (.{ "Actions", "Surfaces", "Selection", "Fields", "Navigation", "Feedback", "Tokens", "Pickers" }, 0..) |name, i| {
         try click(name);
         try std.testing.expectEqual(i, gallery.page);
         if (i == 1) try click("teal");
@@ -49,6 +49,7 @@ pub fn render() !void {
         try std.testing.expectEqual(i == 2 or i == 3, state.maximized);
         try t.snapshot(@src(), frame, .{ .path = "gallery-" ++ name });
     }
+    try click("Tokens");
     try click("window-minimize");
     try std.testing.expectEqual(.minimize, last_action);
     try click("window-close");

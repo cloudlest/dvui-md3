@@ -8,9 +8,17 @@ const icons = dvui.entypo;
 const color = design.color;
 const Source = std.builtin.SourceLocation;
 
-const canvas_size = dvui.Size{ .w = 1120, .h = 804 };
+const canvas_size = dvui.Size{ .w = 1120, .h = 844 };
 pub const size = dvui.Size{ .w = canvas_size.w, .h = canvas_size.h + 48 };
 const seeds = [_]u24{ 0x6750a4, 0x00639b, 0x008675, 0xb34600, 0x9e275c };
+const variants = [_]md3.DynamicScheme.Variant{ .tonal_spot, .expressive, .vibrant, .neutral };
+const variant_items = [_]md3.MenuItem{
+    .{ .label = "Tonal Spot" },
+    .{ .label = "Expressive" },
+    .{ .label = "Vibrant" },
+    .{ .label = "Neutral" },
+};
+
 const pages = [_]md3.Destination{
     .{ .label = "Actions", .tag = "Actions", .icon = glyph("Actions", icons.mouse_pointer) },
     .{ .label = "Surfaces", .tag = "Surfaces", .icon = glyph("Surfaces", icons.layers) },
@@ -19,13 +27,14 @@ const pages = [_]md3.Destination{
     .{ .label = "Navigation", .tag = "Navigation", .icon = glyph("Navigation", icons.compass) },
     .{ .label = "Feedback", .tag = "Feedback", .icon = glyph("Feedback", icons.notification) },
     .{ .label = "Design tokens", .tag = "Tokens", .icon = glyph("Tokens", icons.palette) },
+    .{ .label = "Pickers", .tag = "Pickers", .icon = glyph("Pickers", icons.calendar) },
 };
+
 const mail = glyph("Mail", icons.mail);
 const star = glyph("Star", icons.star);
 const plus = glyph("Add", icons.plus);
 const pencil = glyph("Edit", icons.pencil);
-const check = glyph("Check", icons.check);
-const cross = glyph("Close", icons.cross);
+const sound = glyph("Volume", icons.sound);
 const destinations = [_]md3.Destination{
     .{ .label = "Mail", .icon = mail },
     .{ .label = "Chat", .icon = glyph("Chat", icons.chat) },
@@ -36,9 +45,15 @@ const folders = [_]md3.MenuItem{
     .{ .label = "Starred", .icon = star },
     .{ .label = "Drafts", .icon = pencil, .supporting = "Saved on this device" },
 };
+const split_items = [_]md3.MenuItem{
+    .{ .label = "Publish immediately", .icon = plus },
+    .{ .label = "Schedule release", .icon = star },
+    .{ .label = "Save as draft", .icon = pencil },
+};
 
 const Appearance = struct {
     seed: u24 = seeds[0],
+    variant: usize = 1,
     dark: bool = false,
     contrast: usize = 0,
 };
@@ -51,39 +66,57 @@ applied: ?Appearance = null,
 hex: [6]u8 = "6750A4".*,
 page: usize = 0,
 disabled: bool = false,
+square_buttons: bool = false,
 bookmarked: bool = true,
 icons_selected: [4]bool = .{ true, false, true, false },
 lowered: bool = false,
 dragged: bool = false,
+bottom_sheet_open: bool = false,
+side_sheet_open: bool = false,
+list_selected: usize = 1,
 checks: [3]md3.CheckState = .{ .checked, .unchecked, .indeterminate },
 invalid: md3.CheckState = .unchecked,
 radio: usize = 0,
-switches: [2]bool = .{ true, false },
+switches: [3]bool = .{ true, true, false },
 slider: f32 = 65,
 steps: f32 = 40,
 single: usize = 0,
 multiple: [3]bool = .{ true, false, true },
 segment_style: usize = 0,
-fields: [4][80]u8 = .{ @splat(0), buffer("avery@"), buffer("Málaga"), buffer("Coral") },
-filters: [2]bool = .{ true, false },
+fields: [2][80]u8 = .{ @splat(0), buffer("avery@") },
+search_buf: [80]u8 = buffer("expressive"),
+multiline_buf: [240]u8 = multilineDefault(),
+filters: [3]bool = .{ true, false, true },
 recipients: [2]bool = .{ false, true },
 drag_chip: bool = false,
 removed: [2]bool = @splat(false),
 folder: usize = 0,
 menu_open: bool = false,
 drawer_open: bool = false,
+rail_expanded: bool = false,
 destination: usize = 0,
 labels: bool = true,
 bar_style: usize = 0,
 tab_style: usize = 0,
 scrolled: bool = true,
 dialog: enum { none, basic, full } = .none,
+picked_date: ?md3.Date = .{ .year = 2026, .month = 12, .day = 18 },
+deadline_date: ?md3.Date = .{ .year = 2026, .month = 12, .day = 25 },
+picked_time: md3.Time = .{ .hour = 14, .minute = 35 },
+use_24h: bool = false,
 notice: ?[]const u8 = null,
 notice_id: usize = 0,
 
 fn buffer(comptime text: []const u8) [80]u8 {
     var bytes: [80]u8 = @splat(0);
     @memcpy(bytes[0..text.len], text);
+    return bytes;
+}
+
+fn multilineDefault() [240]u8 {
+    const initial = "Material 3 Expressive\nGoogle Sans Flex + spatial springs.";
+    var bytes: [240]u8 = @splat(0);
+    @memcpy(bytes[0..initial.len], initial);
     return bytes;
 }
 
@@ -126,7 +159,8 @@ fn applyTheme(self: *Showcase) void {
         if (std.meta.eql(a, previous)) return;
     }
     const levels = [_]md3.DynamicScheme.Level{ .standard, .medium, .high };
-    md3.setTheme(.fromSeed(a.seed, a.dark, levels[a.contrast]));
+    const v = variants[@min(a.variant, variants.len - 1)];
+    md3.setTheme(.fromVariant(a.seed, v, a.dark, levels[a.contrast]));
     self.applied = a;
     dvui.refresh(null, @src(), null);
 }
@@ -150,7 +184,7 @@ pub const WindowState = struct {
 };
 
 fn windowBar(self: *Showcase, state: WindowState) md3.TitleBar.Result {
-    const bar = md3.titleBarBegin(@src(), "Material 3 for DVUI", .{
+    const bar = md3.titleBarBegin(@src(), "Material 3 Expressive for DVUI", .{
         .icon = glyph("Material", icons.flower),
         .divider = true,
         .active = state.active,
@@ -201,39 +235,54 @@ fn windowBar(self: *Showcase, state: WindowState) md3.TitleBar.Result {
 
 fn toolbar(self: *Showcase) void {
     const c = design.colors();
-    design.icon(region(32, 32, 32, 32), glyph("Theme", icons.palette), color(c.primary));
-    caption(76, 34, .title_large, "Appearance", c.on_surface);
+    design.icon(region(24, 32, 28, 28), glyph("Theme", icons.palette), color(c.primary));
+    caption(62, 34, .title_medium, "Expressive", c.on_surface);
     for (seeds, 0..) |seed, i| {
-        const x = 238 + 40 * @as(f32, @floatFromInt(i));
-        const options = at(x, 28, 40, 40).override(.{ .id_extra = i, .tag = if (i == 2) "teal" else null });
+        const x = 166 + 38 * @as(f32, @floatFromInt(i));
+        const options = at(x, 28, 38, 40).override(.{ .id_extra = i, .tag = if (i == 2) "teal" else null });
         const selected = self.appearance.seed == seed;
-        var swatch = design.Control.init(@src(), .{ .label = "Seed color", .size = .all(40), .selected = selected }, options);
+        var swatch = design.Control.init(@src(), .{ .label = "Seed color", .size = .{ .w = 38, .h = 40 }, .selected = selected }, options);
         defer swatch.deinit();
-        const circle = design.centered(swatch.area, 30, 30);
-        design.fill(circle, 15, color(seed));
-        if (selected) design.checkmark(design.centered(circle, 22, 22), .white);
-        if (swatch.state.focused or swatch.state.state == .hovered) design.focusRing(circle, 15);
+        const circle = design.centered(swatch.area, 28, 28);
+        design.fill(circle, 14, color(seed));
+        if (selected) design.checkmark(design.centered(circle, 20, 20), .white);
+        if (swatch.state.focused or swatch.state.state == .hovered) design.focusRing(circle, 14);
         if (swatch.state.clicked) self.setSeed(seed);
     }
+
     const field = md3.TextField{
         .style = .outlined,
         .label = "Seed hex",
         .error_text = if (parseSeed(self.hex) == null) "Use six digits" else null,
     };
-    const edit = md3.textField(@src(), &self.hex, field, tagged("seed", at(454, 20, 120, 76)));
+    const edit = md3.textField(@src(), &self.hex, field, tagged("seed", at(364, 20, 112, 76)));
     if (edit.changed) {
         if (parseSeed(self.hex)) |seed| self.appearance.seed = seed;
         dvui.refresh(null, @src(), null);
     }
+
+    _ = md3.dropdown(
+        @src(),
+        &variant_items,
+        &self.appearance.variant,
+        .{ .style = .tonal },
+        tagged("variant-dropdown", at(488, 24, 152, 48)),
+    );
+
     const levels = [_]md3.ConnectedItem{
         .{ .label = "Standard", .tag = "standard" },
         .{ .label = "Medium", .tag = "medium" },
         .{ .label = "High", .tag = "high" },
     };
-    const config = md3.ConnectedButtons{ .selection = .{ .single = &self.appearance.contrast } };
-    _ = md3.connectedButtons(@src(), &levels, config, at(610, 24, 342, 48));
+    const config = md3.ConnectedButtons{
+        .size = .s,
+        .selection = .{ .single = &self.appearance.contrast },
+        .show_check = false,
+    };
+    _ = md3.connectedButtons(@src(), &levels, config, at(652, 24, 316, 48));
+
     caption(984, 38, .label_large, "Dark", c.on_surface);
-    const moon = md3.Switch{ .on_icon = glyph("Dark", icons.moon) };
+    const moon = md3.Switch{ .icons = .checked, .on_icon = glyph("Dark", icons.moon) };
     _ = md3.switchButton(@src(), &self.appearance.dark, moon, tagged("dark", at(1036, 24, 52, 48)));
     md3.divider(@src(), .{}, at(24, 100, 1072, 1).override(.{ .expand = .none }));
     if (!std.meta.eql(self.applied.?, self.appearance)) dvui.refresh(null, @src(), null);
@@ -249,17 +298,18 @@ pub fn draw(self: *Showcase, state: ?WindowState) ?md3.TitleBar.Result {
     const canvas = dvui.box(@src(), .{}, .{ .min_size_content = canvas_size, .gravity_x = 0.5 });
     defer canvas.deinit();
     self.toolbar();
-    const nav = md3.Navigation{ .headline = "Components" };
-    if (md3.navigationDrawer(@src(), &pages, &self.page, nav, at(4, 118, 220, 472))) self.notice = null;
-    md3.divider(@src(), .{}, at(28, 612, 168, 1).override(.{ .expand = .none }));
-    caption(32, 638, .title_small, "Preview states", c.on_surface_variant);
-    _ = md3.switchButton(@src(), &self.disabled, .{}, tagged("disabled", at(32, 672, 52, 48)));
-    caption(98, 686, .label_large, "Disabled", c.on_surface);
-    caption(32, 748, .label_medium, "DVUI  /  Zig", c.primary);
 
-    const panel = at(240, 124, 856, 656);
+    const nav = md3.Navigation{ .headline = "Components" };
+    if (md3.navigationDrawer(@src(), &pages, &self.page, nav, at(4, 116, 220, 528))) self.notice = null;
+    md3.divider(@src(), .{}, at(28, 658, 168, 1).override(.{ .expand = .none }));
+    caption(32, 678, .title_small, "Preview states", c.on_surface_variant);
+    _ = md3.switchButton(@src(), &self.disabled, .{ .icons = .both }, tagged("disabled", at(32, 708, 52, 48)));
+    caption(98, 722, .label_large, "Disabled", c.on_surface);
+    caption(32, 782, .label_medium, "Google Sans Flex  /  2025 Spec", c.primary);
+
+    const panel = at(240, 120, 856, 696);
     design.fill(dvui.parentGet().screenRectScale(panel.rect.?), 28, color(c.surface_container_low));
-    const page = dvui.box(@src(), .{}, at(276, 156, 784, 592).override(.{ .id_extra = self.page }));
+    const page = dvui.box(@src(), .{}, at(276, 148, 784, 644).override(.{ .id_extra = self.page }));
     defer page.deinit();
     caption(0, 0, .headline_large, pages[self.page].label, c.on_surface);
     switch (self.page) {
@@ -270,11 +320,12 @@ pub fn draw(self: *Showcase, state: ?WindowState) ?md3.TitleBar.Result {
         4 => self.navigation(),
         5 => self.feedback(),
         6 => self.tokens(),
+        7 => self.pickers(),
         else => unreachable,
     }
     if (self.notice) |message| {
         const config = md3.Snackbar{ .close = true, .action = .{ .label_text = "Got it" } };
-        const options = at(194, 550, 396, 48).override(.{ .id_extra = self.notice_id });
+        const options = at(194, 588, 396, 48).override(.{ .id_extra = self.notice_id });
         if (md3.snackbar(@src(), message, config, options) != .none) self.notice = null;
     }
     return result;
@@ -284,93 +335,182 @@ fn row(src: Source, y: f32, height: f32) *dvui.BoxWidget {
     return dvui.box(src, .{ .dir = .horizontal }, at(0, y, 784, height));
 }
 
-const spaced = dvui.Options{ .gravity_y = 0.5, .margin = .{ .w = 16 } };
+const spaced = dvui.Options{ .gravity_y = 0.5, .margin = .{ .w = 12 } };
 
 fn actions(self: *Showcase) void {
-    section(68, "Buttons");
+    const c = design.colors();
+    section(58, "Morphing buttons & split button");
     {
-        const buttons = row(@src(), 104, 56);
+        const buttons = row(@src(), 90, 56);
         defer buttons.deinit();
         const labels = [_][]const u8{ "Filled", "Tonal", "Elevated", "Outlined", "Text" };
         const styles = [_]md3.Button.Style{ .filled, .tonal, .elevated, .outlined, .text };
         for (styles, labels, 0..) |style, label, i| {
             const config = md3.Button{
                 .style = style,
-                .icon = switch (i) {
-                    0 => plus,
-                    2 => pencil,
-                    3 => glyph("Next", icons.chevron_right),
-                    else => null,
-                },
-                .trailing = i == 3,
+                .square = self.square_buttons,
+                .icon = if (i == 0) plus else if (i == 2) pencil else null,
                 .disabled = self.disabled,
             };
             const opts = spaced.override(.{ .id_extra = i, .tag = label });
             if (md3.button(@src(), label, config, opts)) self.note(label);
         }
+        switch (md3.splitButton(@src(), "Publish", .{
+            .style = .tonal,
+            .menu_items = &split_items,
+            .disabled = self.disabled,
+        }, spaced)) {
+            .primary => self.note("Published"),
+            .chosen => |idx| self.note(split_items[idx].label),
+            .toggle, .none => {},
+        }
     }
-    section(186, "Icon buttons");
+    {
+        const sizes_row = row(@src(), 152, 140);
+        defer sizes_row.deinit();
+        const sz_names = [_][]const u8{ "XS", "Small", "Medium", "Large", "XL" };
+        const sz_vals = [_]md3.Button.Size{ .xs, .s, .m, .l, .xl };
+        for (sz_vals, sz_names, 0..) |sz, lbl, i| {
+            if (md3.button(@src(), lbl, .{
+                .style = if (i % 2 == 0) .filled else .tonal,
+                .size = sz,
+                .square = self.square_buttons,
+                .disabled = self.disabled,
+            }, spaced.override(.{ .id_extra = 20 + i }))) self.note(lbl);
+        }
+    }
+    section(306, "Expressive icon buttons (narrow / default / wide)");
     const styles = [_]md3.IconButton.Style{ .standard, .filled, .tonal, .outlined };
-    for (styles, 0..) |style, i| {
-        const x = 68 * @as(f32, @floatFromInt(i));
-        const simple = md3.IconButton{ .style = style, .disabled = self.disabled };
-        const opts = at(x, 228, 48, 48).override(.{ .id_extra = i });
+    const widths = [_]md3.IconButton.Width{ .narrow, .default, .wide, .default };
+    for (styles, widths, 0..) |style, w_mode, i| {
+        const x = 76 * @as(f32, @floatFromInt(i));
+        const simple = md3.IconButton{ .style = style, .width = w_mode, .disabled = self.disabled };
+        const opts = at(x, 338, 64, 48).override(.{ .id_extra = i });
         if (md3.iconButton(@src(), pencil, simple, opts)) self.note("Edit");
         const selected = self.icons_selected[i];
-        const config = md3.IconButton{ .style = style, .disabled = self.disabled, .selected = selected };
-        const toggle = at(x + 416, 228, 48, 48).override(.{ .id_extra = i });
+        const config = md3.IconButton{
+            .style = style,
+            .width = w_mode,
+            .square = self.square_buttons,
+            .disabled = self.disabled,
+            .selected = selected,
+        };
+        const toggle = at(x + 416, 338, 64, 48).override(.{ .id_extra = i });
         const heart = glyph("Favorite", if (selected) icons.heart else icons.heart_outlined);
         if (md3.iconButton(@src(), heart, config, toggle)) self.icons_selected[i] = !selected;
     }
-    const c = design.colors();
-    caption(0, 288, .body_small, "Standard, filled, tonal and outlined", c.on_surface_variant);
-    caption(416, 288, .body_small, "Toggle a favorite", c.on_surface_variant);
-    section(336, "Floating action buttons");
+    section(404, "Floating action buttons (4 sizes, 7 colors)");
     {
-        const buttons = row(@src(), 384, 108);
+        const buttons = row(@src(), 438, 104);
         defer buttons.deinit();
-        const sizes = [_]md3.Fab.Size{ .small, .normal, .large, .normal };
-        const fills = [_]md3.Fab.Style{ .primary, .secondary, .tertiary, .surface };
-        for (sizes, fills, 0..) |fab_size, style, i| {
-            const config = md3.Fab{ .size = fab_size, .style = style, .disabled = self.disabled, .lowered = self.lowered };
+        const sizes = [_]md3.Fab.Size{ .small, .normal, .medium, .large };
+        const colors_list = [_]md3.Fab.Style{ .primary_container, .secondary_container, .tertiary_container, .primary };
+        for (sizes, colors_list, 0..) |fab_size, fab_col, i| {
+            const config = md3.Fab{ .size = fab_size, .style = fab_col, .disabled = self.disabled, .lowered = self.lowered };
             if (md3.fab(@src(), plus, config, spaced.override(.{ .id_extra = i }))) self.note("Added");
         }
-        const config = md3.Fab{ .disabled = self.disabled, .lowered = self.lowered };
-        if (md3.extendedFab(@src(), "Compose", pencil, config, spaced)) self.note("New message");
-        if (md3.extendedFab(@src(), "Create", null, config, spaced)) self.note("Created");
+        const ext_cfg = md3.Fab{ .size = .medium, .style = .tertiary_container, .disabled = self.disabled, .lowered = self.lowered };
+        if (md3.extendedFab(@src(), "Compose", pencil, ext_cfg, spaced)) self.note("New message");
     }
-    _ = md3.switchButton(@src(), &self.lowered, .{}, at(0, 524, 52, 48));
-    caption(68, 538, .label_large, "Lower elevation", c.on_surface);
+    _ = md3.switchButton(@src(), &self.lowered, .{ .icons = .checked }, at(0, 560, 52, 48));
+    caption(68, 574, .label_large, "Lower elevation", c.on_surface);
+    _ = md3.switchButton(@src(), &self.square_buttons, .{ .icons = .checked }, at(280, 560, 52, 48));
+    caption(348, 574, .label_large, "Square resting shape", c.on_surface);
 }
 
 fn surfaces(self: *Showcase) void {
     const c = design.colors();
-    section(68, "Cards");
+    section(58, "Cards & sheets");
     const styles = [_]md3.Card.Style{ .elevated, .filled, .outlined };
     const names = [_][]const u8{ "Elevated", "Filled", "Outlined" };
     for (styles, names, 0..) |style, name, i| {
         const x = 268 * @as(f32, @floatFromInt(i));
-        const options = at(x, 116, 244, 152).override(.{ .id_extra = i });
+        const options = at(x, 96, 244, 128).override(.{ .id_extra = i });
         const config = md3.Card{ .style = style, .clickable = true, .disabled = self.disabled, .dragged = self.dragged };
         const card = md3.card(@src(), config, options);
         defer card.deinit();
         if (card.clicked) self.note(name);
-        design.icon(region(4, 4, 32, 32), pages[i + 1].icon.?, color(c.primary));
-        caption(4, 56, .title_large, name, c.on_surface);
-        caption(4, 90, .body_medium, "Select this card", c.on_surface_variant);
+        design.icon(region(4, 2, 28, 28), pages[i + 1].icon.?, color(c.primary));
+        caption(4, 42, .title_large, name, c.on_surface);
+        caption(4, 74, .body_medium, "Expressive surface card", c.on_surface_variant);
     }
-    _ = md3.switchButton(@src(), &self.dragged, .{}, at(0, 288, 52, 48));
-    caption(68, 302, .label_large, "Preview dragged state", c.on_surface);
-    section(368, "Tonal surfaces and dividers");
-    inline for (0..6) |i| {
-        const level: md3.Elevation = @fromBackingInt(i);
-        const surface = md3.surface(@src(), .{ .elevation = level, .radius = 16 }, at(i * 132, 430, 112, 100).override(.{ .id_extra = i }));
-        defer surface.deinit();
-        const name = std.fmt.comptimePrint("Level {d}", .{i});
-        design.label(region(0, 0, 112, 100), .label_large, name, c.on_surface, true);
+    _ = md3.switchButton(@src(), &self.dragged, .{}, at(0, 236, 52, 48));
+    caption(64, 250, .label_large, "Dragged cards", c.on_surface);
+    if (md3.button(@src(), "Open bottom sheet", .{ .style = .tonal, .size = .s, .disabled = self.disabled }, at(268, 236, 180, 48))) {
+        self.bottom_sheet_open = true;
     }
-    md3.divider(@src(), .{ .vertical = true }, at(385, 424, 1, 112).override(.{ .expand = .none }));
-    md3.divider(@src(), .{ .start = 16, .end = 16 }, at(0, 566, 784, 1).override(.{ .expand = .none }));
+    if (md3.button(@src(), "Toggle side sheet", .{ .style = .outlined, .size = .s, .disabled = self.disabled }, at(464, 236, 176, 48))) {
+        self.side_sheet_open = !self.side_sheet_open;
+    }
+
+    section(302, "List items (1-line, 2-line, 3-line)");
+    {
+        const list_wrap = md3.card(@src(), .{ .style = .outlined }, at(0, 338, if (self.side_sheet_open) 476 else 784, 244).override(.{
+            .padding = .{ .x = 0, .y = 6, .w = 0, .h = 6 },
+        }));
+        defer list_wrap.deinit();
+
+        if (md3.listItem(@src(), .{
+            .headline = "MCU 2025 DynamicScheme",
+            .leading = .{ .icon = glyph("Palette", icons.palette) },
+            .trailing = .{ .text = "58 roles" },
+            .clickable = true,
+            .selected = self.list_selected == 0,
+            .disabled = self.disabled,
+            .divider_below = true,
+        }, .{})) self.list_selected = 0;
+
+        if (md3.listItem(@src(), .{
+            .headline = "Spatial & effects springs",
+            .supporting = "Analytical second-order damped harmonic curves",
+            .leading = .{ .avatar_text = "SP" },
+            .clickable = true,
+            .selected = self.list_selected == 1,
+            .disabled = self.disabled,
+            .divider_below = true,
+        }, .{})) self.list_selected = 1;
+
+        if (md3.listItem(@src(), .{
+            .overline = "POLYGONS",
+            .headline = "35 decorative Material shapes",
+            .supporting = "120-vertex polar meshes for zero-allocation morphing",
+            .leading = .{ .shape_badge = .{ .kind = .sunny, .text = "35" } },
+            .trailing = .{ .icon = glyph("Next", icons.chevron_right) },
+            .clickable = true,
+            .selected = self.list_selected == 2,
+            .disabled = self.disabled,
+        }, .{})) self.list_selected = 2;
+    }
+
+    if (md3.sideSheetBegin(@src(), &self.side_sheet_open, .{
+        .headline = "Inspector",
+        .modal = false,
+        .width = 292,
+        .header_divider = true,
+    }, at(492, 338, 292, 244))) |side| {
+        defer side.end();
+        _ = md3.listItem(@src(), .{
+            .headline = "Active variant",
+            .supporting = variant_items[self.appearance.variant].label,
+        }, .{});
+    }
+
+    if (md3.bottomSheetBegin(@src(), &self.bottom_sheet_open, .{
+        .modal = true,
+        .height = 280,
+        .title = "Share prototype",
+    }, .{})) |sheet| {
+        defer sheet.end();
+        if (md3.listItem(@src(), .{
+            .headline = "Copy Expressive link",
+            .supporting = "Includes seed hex & contrast preset",
+            .leading = .{ .icon = glyph("Link", icons.link) },
+            .clickable = true,
+        }, .{})) {
+            self.bottom_sheet_open = false;
+            self.note("Link copied");
+        }
+    }
 }
 
 fn contentPicker(src: Source, selected: *usize, y: f32) void {
@@ -379,32 +519,44 @@ fn contentPicker(src: Source, selected: *usize, y: f32) void {
         .{ .label = "Text", .tag = "text-only" },
         .{ .label = "Icons", .tag = "icons-only" },
     };
-    const config = md3.ConnectedButtons{ .selection = .{ .single = selected }, .show_check = false };
+    const config = md3.ConnectedButtons{ .size = .s, .selection = .{ .single = selected }, .show_check = false };
     _ = md3.connectedButtons(src, &modes, config, at(476, y, 308, 48));
 }
 
 fn selection(self: *Showcase) void {
     const c = design.colors();
-    section(68, "Checkboxes, radio buttons and switches");
+    section(58, "Checkboxes, radio buttons and Expressive switches");
     for (&self.checks, 0..) |*value, i| {
         const x = 52 * @as(f32, @floatFromInt(i));
-        const options = at(x, 112, 48, 48).override(.{ .id_extra = i });
+        const options = at(x, 96, 48, 48).override(.{ .id_extra = i });
         _ = md3.checkbox(@src(), value, .{ .disabled = self.disabled }, options);
-        const radio = at(x + 276, 112, 48, 48).override(.{ .id_extra = i });
+        const radio = at(x + 252, 96, 48, 48).override(.{ .id_extra = i });
         if (md3.radioButton(@src(), self.radio == i, .{ .disabled = self.disabled }, radio)) self.radio = i;
     }
-    _ = md3.checkbox(@src(), &self.invalid, .{ .invalid = true, .disabled = self.disabled }, at(156, 112, 48, 48));
-    _ = md3.switchButton(@src(), &self.switches[0], .{ .disabled = self.disabled }, at(548, 112, 52, 48));
-    const decorated = md3.Switch{ .disabled = self.disabled, .on_icon = check, .off_icon = cross };
-    _ = md3.switchButton(@src(), &self.switches[1], decorated, at(636, 112, 52, 48));
-    section(192, "Sliders");
-    _ = md3.slider(@src(), &self.slider, .{ .disabled = self.disabled }, at(0, 272, 360, 48));
-    const steps = md3.Slider{ .intervals = 5, .disabled = self.disabled };
-    _ = md3.slider(@src(), &self.steps, steps, at(408, 272, 360, 48));
-    caption(24, 328, .body_small, "Continuous", c.on_surface_variant);
-    caption(432, 328, .body_small, "Discrete", c.on_surface_variant);
-    caption(0, 392, .title_medium, "Segmented buttons", c.primary);
-    contentPicker(@src(), &self.segment_style, 380);
+    _ = md3.checkbox(@src(), &self.invalid, .{ .invalid = true, .disabled = self.disabled }, at(156, 96, 48, 48));
+    _ = md3.switchButton(@src(), &self.switches[0], .{ .disabled = self.disabled, .icons = .none }, at(500, 96, 52, 48));
+    _ = md3.switchButton(@src(), &self.switches[1], .{ .disabled = self.disabled, .icons = .checked }, at(576, 96, 52, 48));
+    _ = md3.switchButton(@src(), &self.switches[2], .{ .disabled = self.disabled, .icons = .both }, at(652, 96, 52, 48));
+
+    section(168, "Split-track sliders (XS, M with pop-over icon, L)");
+    _ = md3.slider(@src(), &self.slider, .{ .size = .xs, .disabled = self.disabled }, at(0, 212, 236, 56));
+    _ = md3.slider(@src(), &self.steps, .{
+        .size = .m,
+        .intervals = 5,
+        .leading_icon = sound,
+        .disabled = self.disabled,
+    }, at(264, 206, 244, 68));
+    _ = md3.slider(@src(), &self.slider, .{
+        .size = .l,
+        .leading_icon = sound,
+        .disabled = self.disabled,
+    }, at(532, 198, 252, 84));
+    caption(8, 286, .body_small, "XS continuous", c.on_surface_variant);
+    caption(272, 286, .body_small, "Medium discrete", c.on_surface_variant);
+    caption(540, 286, .body_small, "Large thick track", c.on_surface_variant);
+
+    caption(0, 344, .title_medium, "Connected buttons", c.primary);
+    contentPicker(@src(), &self.segment_style, 332);
     var days = [_]md3.ConnectedItem{
         .{ .label = "Day", .icon = glyph("Day", icons.list) },
         .{ .label = "Week", .icon = glyph("Week", icons.grid) },
@@ -419,81 +571,105 @@ fn selection(self: *Showcase) void {
         .show_check = self.segment_style != 2,
         .disabled = self.disabled,
     };
-    _ = md3.connectedButtons(@src(), &days, config, at(0, 446, 334, 48));
+    _ = md3.connectedButtons(@src(), &days, config, at(0, 402, 356, 48));
     config.selection = .{ .multiple = &self.multiple };
-    _ = md3.connectedButtons(@src(), &days, config, at(410, 446, 334, 48));
-    caption(0, 514, .body_small, "Single selection", c.on_surface_variant);
-    caption(410, 514, .body_small, "Multiple selection", c.on_surface_variant);
+    _ = md3.connectedButtons(@src(), &days, config, at(412, 402, 356, 48));
+    caption(0, 464, .body_small, "Single selection (morphs to pill)", c.on_surface_variant);
+    caption(412, 464, .body_small, "Multiple selection", c.on_surface_variant);
 }
 
 fn fieldsAndChips(self: *Showcase) void {
-    section(68, "Text fields");
-    const labels = [_][]const u8{ "Name", "Email", "City", "Password" };
-    for (&self.fields, labels, 0..) |*bytes, label, i| {
-        const x: f32 = if (i % 2 == 0) 0 else 408;
-        const y: f32 = if (i < 2) 112 else 216;
-        const email = std.mem.sliceTo(bytes, 0);
-        const invalid = i == 1 and !std.mem.containsAtLeast(u8, email, 1, ".");
-        const config = md3.TextField{
-            .style = if (i < 2) .filled else .outlined,
-            .label = label,
-            .disabled = self.disabled,
-            .leading = if (i == 1) mail else null,
-            .trailing = if (invalid) glyph("Invalid", icons.warning) else null,
-            .error_text = if (invalid) "Enter a complete email address" else null,
-            .supporting = if (i == 0) "Use your preferred name" else null,
-            .password_char = if (i == 3) "•" else null,
-        };
-        _ = md3.textField(@src(), bytes, config, at(x, y, 360, 76).override(.{ .id_extra = i }));
-    }
-    section(314, "Chips");
-    _ = md3.switchButton(@src(), &self.drag_chip, .{}, at(548, 364, 52, 48));
-    caption(616, 378, .label_large, "Drag input chips", design.colors().on_surface);
-    for (0..2) |i| {
-        const y: f32 = if (i == 0) 364 else 428;
-        const group = dvui.box(@src(), .{ .dir = .horizontal }, at(0, y, 784, 48).override(.{ .id_extra = i }));
+    section(58, "Single-line, search, and auto-growing multiline fields");
+    _ = md3.textField(@src(), &self.fields[0], .{
+        .style = .filled,
+        .label = "Name",
+        .supporting = "Preferred display name",
+        .disabled = self.disabled,
+    }, at(0, 96, 368, 76).override(.{ .id_extra = 0 }));
+
+    const email = std.mem.sliceTo(&self.fields[1], 0);
+    const invalid = !std.mem.containsAtLeast(u8, email, 1, ".");
+    _ = md3.textField(@src(), &self.fields[1], .{
+        .style = .outlined,
+        .label = "Email",
+        .leading = mail,
+        .trailing = if (invalid) glyph("Invalid", icons.warning) else null,
+        .error_text = if (invalid) "Enter a complete email address" else null,
+        .disabled = self.disabled,
+    }, at(408, 96, 376, 76).override(.{ .id_extra = 1 }));
+
+    _ = md3.textFieldMultiline(@src(), &self.multiline_buf, .{
+        .style = .outlined,
+        .label = "Release notes",
+        .leading = pencil,
+        .supporting = "Auto-grows with wrapped lines",
+        .max_chars = 180,
+        .min_rows = 2,
+        .max_rows = 4,
+        .disabled = self.disabled,
+    }, at(0, 192, 368, 128));
+
+    _ = md3.searchBar(@src(), &self.search_buf, .{
+        .style = .filled,
+        .placeholder = "Search Expressive widgets",
+        .disabled = self.disabled,
+    }, at(408, 192, 376, 48));
+
+    _ = md3.dropdown(@src(), &folders, &self.folder, .{ .style = .filled, .disabled = self.disabled }, at(408, 258, 180, 48));
+    _ = md3.dropdown(@src(), &folders, &self.folder, .{ .disabled = self.disabled }, at(604, 258, 180, 48));
+
+    section(346, "Chips & ChipChooser");
+    _ = md3.switchButton(@src(), &self.drag_chip, .{}, at(548, 382, 52, 48));
+    caption(616, 396, .label_large, "Drag input chips", design.colors().on_surface);
+
+    const chooser_opts = [_]md3.ChipOption{
+        .{ .label = "Spring motion", .icon = star },
+        .{ .label = "2025 Palette" },
+        .{ .label = "Google Sans Flex" },
+    };
+    _ = md3.chipChooser(@src(), &chooser_opts, &self.filters, .{ .disabled = self.disabled }, at(0, 382, 520, 48));
+
+    {
+        const group = dvui.box(@src(), .{ .dir = .horizontal }, at(0, 444, 784, 48));
         defer group.deinit();
-        const elevated = i == 1;
-        const assist = md3.Chip{ .leading = pencil, .disabled = self.disabled, .elevated = elevated };
+        const assist = md3.Chip{ .leading = pencil, .disabled = self.disabled, .elevated = true };
         if (md3.chip(@src(), "Edit", assist, spaced) == .activate) self.note("Edit");
-        const filter = md3.Chip{ .style = .filter, .selected = self.filters[i], .disabled = self.disabled, .elevated = elevated };
-        if (md3.chip(@src(), "Unread", filter, spaced) == .activate) self.filters[i] = !self.filters[i];
-        const suggestion = md3.Chip{ .style = .suggestion, .disabled = self.disabled, .elevated = elevated };
+        const suggestion = md3.Chip{ .style = .suggestion, .disabled = self.disabled, .elevated = true };
         if (md3.chip(@src(), "Reply later", suggestion, spaced) == .activate) self.note("Reply scheduled");
-        const input = md3.Chip{
-            .style = .input,
-            .selected = self.recipients[i],
-            .dragged = self.drag_chip,
-            .removable = true,
-            .avatar = elevated,
-            .leading = glyph("Avery", icons.user),
-            .disabled = self.disabled,
-        };
-        if (self.removed[i]) {
-            if (md3.button(@src(), "Restore", .{ .style = .text }, spaced)) self.removed[i] = false;
-        } else switch (md3.chip(@src(), "Avery", input, spaced)) {
-            .activate => self.recipients[i] = !self.recipients[i],
-            .remove => self.removed[i] = true,
-            .none => {},
+        for (0..2) |i| {
+            const input = md3.Chip{
+                .style = .input,
+                .selected = self.recipients[i],
+                .dragged = self.drag_chip,
+                .removable = true,
+                .avatar = i == 1,
+                .leading = glyph("Avery", icons.user),
+                .disabled = self.disabled,
+            };
+            if (self.removed[i]) {
+                if (md3.button(@src(), "Restore", .{ .style = .text }, spaced.override(.{ .id_extra = i }))) self.removed[i] = false;
+            } else switch (md3.chip(@src(), if (i == 0) "Avery" else "Jordan", input, spaced.override(.{ .id_extra = i }))) {
+                .activate => self.recipients[i] = !self.recipients[i],
+                .remove => self.removed[i] = true,
+                .none => {},
+            }
         }
     }
-    const filled = md3.Dropdown{ .style = .filled, .disabled = self.disabled };
-    _ = md3.dropdown(@src(), &folders, &self.folder, filled, at(0, 520, 280, 56));
-    _ = md3.dropdown(@src(), &folders, &self.folder, .{ .disabled = self.disabled }, at(408, 520, 280, 56));
 }
 
 fn navigation(self: *Showcase) void {
     const c = design.colors();
     const styles = [_]md3.TopAppBar.Style{ .small, .centered, .medium, .large };
-    const variants = [_]md3.ConnectedItem{
+    const bar_variants = [_]md3.ConnectedItem{
         .{ .label = "Small" }, .{ .label = "Centered" }, .{ .label = "Medium" }, .{ .label = "Large" },
     };
-    const choice = md3.ConnectedButtons{ .selection = .{ .single = &self.bar_style }, .show_check = false };
-    _ = md3.connectedButtons(@src(), &variants, choice, at(0, 58, 416, 48));
+    const choice = md3.ConnectedButtons{ .size = .s, .selection = .{ .single = &self.bar_style }, .show_check = false };
+    _ = md3.connectedButtons(@src(), &bar_variants, choice, at(0, 58, 416, 48));
     _ = md3.switchButton(@src(), &self.scrolled, .{}, at(468, 58, 52, 48));
     caption(532, 72, .label_large, "Scrolled", c.on_surface);
     _ = md3.switchButton(@src(), &self.labels, .{}, at(648, 58, 52, 48));
     caption(712, 72, .label_large, "Labels", c.on_surface);
+
     const more = glyph("More", icons.dots_three_vertical);
     const trailing = [_]md3.IconAction{.{ .icon = more, .tag = "more", .disabled = self.disabled }};
     const config = md3.TopAppBar{
@@ -503,25 +679,54 @@ fn navigation(self: *Showcase) void {
         .trailing = &trailing,
     };
     const title = destinations[self.destination].label;
-    switch (md3.topAppBar(@src(), title, config, at(0, 124, 784, config.style.height()))) {
+    switch (md3.topAppBar(@src(), title, config, at(0, 118, 784, config.style.height()))) {
         .leading => self.drawer_open = true,
         .trailing => self.menu_open = true,
         .none => {},
     }
-    const nav = md3.Navigation{ .disabled = self.disabled, .show_labels = self.labels };
-    _ = md3.navigationRail(@src(), &destinations, &self.destination, nav, at(0, 316, 80, 260));
+
+    var fab_hit = false;
+    _ = md3.navigationRail(@src(), &destinations, &self.destination, .{
+        .disabled = self.disabled,
+        .show_labels = self.labels,
+        .collapsible = true,
+        .expanded = &self.rail_expanded,
+        .fab_icon = plus,
+        .fab_label = "Compose",
+        .fab_clicked = &fab_hit,
+    }, at(0, 282, if (self.rail_expanded) 220 else 96, 332));
+    if (fab_hit) self.note("Compose");
+
+    const right_x: f32 = if (self.rail_expanded) 236 else 112;
+    const right_w: f32 = 784 - right_x;
+
     caption(312, 10, .label_large, "Tab content", c.on_surface_variant);
     contentPicker(@src(), &self.tab_style, -4);
     var items = destinations;
     if (self.tab_style == 1) {
         for (&items) |*item| item.icon = null;
     }
-    var tabs = md3.Tabs{ .disabled = self.disabled, .icon_only = self.tab_style == 2 };
-    const height: f32 = if (self.tab_style == 0) 64 else 48;
-    _ = md3.tabs(@src(), &items, &self.destination, tabs, at(112, 316, 672, height));
-    tabs.style = .secondary;
-    _ = md3.tabs(@src(), &items, &self.destination, tabs, at(112, 400, 672, 48));
-    _ = md3.navigationBar(@src(), &destinations, &self.destination, nav, at(112, 496, 672, 80));
+
+    _ = md3.variableTabs(@src(), &items, &self.destination, .{
+        .style = .primary,
+        .disabled = self.disabled,
+    }, at(right_x, 282, right_w, if (self.tab_style == 0) 64 else 48));
+
+    _ = md3.tabs(@src(), &items, &self.destination, .{
+        .style = .pill,
+        .disabled = self.disabled,
+    }, at(right_x, 362, right_w, 48));
+
+    _ = md3.navCmlx(@src(), &destinations, &self.destination, .{
+        .variant = .medium,
+        .disabled = self.disabled,
+    }, at(right_x, 428, right_w, 64));
+
+    _ = md3.navigationBar(@src(), &destinations, &self.destination, .{
+        .disabled = self.disabled,
+        .show_labels = self.labels,
+    }, at(right_x, 512, right_w, 80));
+
     const drawer = md3.Navigation{ .headline = "Workspace", .modal_open = &self.drawer_open };
     _ = md3.navigationDrawer(@src(), &destinations, &self.destination, drawer, .{});
     if (self.menu_open) self.showMenu("more");
@@ -543,9 +748,9 @@ fn showMenu(self: *Showcase, tag: []const u8) void {
 
 fn feedback(self: *Showcase) void {
     const c = design.colors();
-    section(68, "Dialogs, menus and snackbars");
+    section(58, "Dialogs, menus and snackbars");
     {
-        const buttons = row(@src(), 112, 56);
+        const buttons = row(@src(), 96, 56);
         defer buttons.deinit();
         const config = md3.Button{ .style = .tonal, .disabled = self.disabled };
         if (md3.button(@src(), "Dialog", config, tagged("dialog", spaced))) self.dialog = .basic;
@@ -553,25 +758,32 @@ fn feedback(self: *Showcase) void {
         if (md3.button(@src(), "Menu", config, tagged("popup", spaced))) self.menu_open = true;
         if (md3.button(@src(), "Snackbar", config, spaced)) self.note("Message archived");
     }
-    section(204, "Tooltips and badges");
+    section(180, "Tooltips and badges");
     const hint = md3.IconButton{ .style = .tonal, .disabled = self.disabled };
-    _ = md3.iconButton(@src(), pencil, hint, tagged("plain", at(0, 252, 48, 48)));
-    _ = md3.iconButton(@src(), mail, hint, tagged("rich", at(72, 252, 48, 48)));
-    caption(136, 266, .body_medium, "Hover or focus these icons", c.on_surface_variant);
+    _ = md3.iconButton(@src(), pencil, hint, tagged("plain", at(0, 220, 48, 48)));
+    _ = md3.iconButton(@src(), mail, hint, tagged("rich", at(72, 220, 48, 48)));
+    caption(136, 234, .body_medium, "Hover or focus these icons", c.on_surface_variant);
     for ([_]?[]const u8{ null, "3", "99+" }, 0..) |label, i| {
         const x = 520 + @as(f32, @floatFromInt(i)) * 88;
-        design.icon(region(x, 264, 24, 24), mail, color(c.on_surface));
-        md3.badge(@src(), label, at(x + 6, 256, 36, 16).override(.{ .id_extra = i }));
+        design.icon(region(x, 232, 24, 24), mail, color(c.on_surface));
+        md3.badge(@src(), label, at(x + 6, 224, 36, 16).override(.{ .id_extra = i }));
     }
-    section(336, "Progress indicators");
-    _ = md3.slider(@src(), &self.slider, .{ .disabled = self.disabled }, at(0, 416, 334, 48));
+
+    section(300, "Detached & wavy progress + morphing loading polygons");
+    _ = md3.slider(@src(), &self.slider, .{ .size = .s, .disabled = self.disabled }, at(0, 344, 334, 48));
     const fraction = self.slider / 100;
-    md3.linearProgress(@src(), fraction, at(24, 492, 286, 4));
-    md3.circularProgress(@src(), fraction, at(340, 470, 48, 48));
-    md3.linearProgress(@src(), null, at(436, 492, 252, 4));
-    md3.circularProgress(@src(), null, at(720, 470, 48, 48));
-    caption(24, 526, .body_small, "Determinate", c.on_surface_variant);
-    caption(436, 526, .body_small, "Indeterminate", c.on_surface_variant);
+    md3.linearProgress(@src(), fraction, at(12, 416, 300, 4));
+    md3.wavyLinearProgress(@src(), fraction, .{}, at(12, 438, 300, 10));
+    md3.circularProgress(@src(), fraction, at(332, 408, 48, 48));
+
+    md3.linearProgress(@src(), null, at(424, 416, 212, 4));
+    md3.wavyLinearProgress(@src(), null, .{}, at(424, 438, 212, 10));
+    md3.circularProgress(@src(), null, at(652, 408, 48, 48));
+    md3.loadingIndicator(@src(), .{ .contained = true }, at(716, 408, 48, 48));
+
+    caption(12, 476, .body_small, "Determinate (detached + wavy)", c.on_surface_variant);
+    caption(424, 476, .body_small, "Indeterminate & 7-shape loader", c.on_surface_variant);
+
     if (self.dialog != .none) {
         const config = md3.Dialog{
             .title = "Save draft?",
@@ -605,33 +817,82 @@ fn feedback(self: *Showcase) void {
 
 fn tokens(self: *Showcase) void {
     const c = design.colors();
-    section(68, "Seed color");
+    section(58, "Seed color & MCU 2025 roles");
     const channels = [_][]const u8{ "Red", "Green", "Blue" };
     inline for (channels, 0..) |name, i| {
         const shift = 16 - 8 * i;
         var value: f32 = @floatFromInt((self.appearance.seed >> shift) & 255);
         const config = md3.Slider{ .max = 255 };
-        const options = at(i * 264, 154, 244, 48).override(.{ .id_extra = i, .tag = name });
+        const options = at(i * 264, 100, 244, 48).override(.{ .id_extra = i, .tag = name });
         if (md3.slider(@src(), &value, config, options)) {
             const base = self.appearance.seed & ~(@as(u24, 255) << shift);
             self.setSeed(base | (@as(u24, @intFromFloat(@round(value))) << shift));
         }
-        caption(i * 264 + 24, 208, .label_large, name, c.on_surface);
+        caption(i * 264 + 12, 152, .label_large, name, c.on_surface);
     }
-    section(258, "Color roles");
+
     inline for (.{ "primary", "secondary", "tertiary", "error" }, 0..) |name, i| {
         const x = i * 196;
         const rgb = @field(c, name);
         const ink = @field(c, "on_" ++ name);
-        const area = region(x, 306, 180, 56);
+        const area = region(x, 188, 184, 44);
         design.fill(area, 12, color(rgb));
         design.label(area, .label_large, name, ink, true);
-        const container = region(x, 370, 180, 56);
+
+        const container = region(x, 238, 184, 44);
         design.fill(container, 12, color(@field(c, name ++ "_container")));
         design.label(container, .label_medium, name ++ " container", @field(c, "on_" ++ name ++ "_container"), true);
+
+        const subtle = region(x, 288, 184, 44);
+        design.fill(subtle, 12, color(@field(c, name ++ "_container_subtle")));
+        design.label(subtle, .label_medium, name ++ " subtle", @field(c, "on_" ++ name ++ "_container_subtle"), true);
     }
-    section(458, "Custom widget");
-    _ = @import("custom.zig").bookmark(@src(), &self.bookmarked, self.disabled, tagged("bookmark", at(0, 510, 176, 64)));
-    caption(212, 516, .title_medium, "Built with md3.design", c.on_surface);
-    caption(212, 546, .body_medium, "Try the bookmark, then change the seed or contrast.", c.on_surface_variant);
+
+    section(354, "Decorative Expressive shapes (35 built-in)");
+    const showcase_shapes = [_]md3.shapes.Kind{
+        .soft_burst,        .nine_sided_cookie, .sunny,     .four_leaf_clover,
+        .eight_leaf_clover, .heart,             .flower,    .puffy_diamond,
+        .ghostish,          .arch,              .clamshell, .pixel_circle,
+    };
+    for (showcase_shapes, 0..) |kind, i| {
+        const x = @as(f32, @floatFromInt(i)) * 64;
+        const fill_role = switch (i % 3) {
+            0 => c.primary_container,
+            1 => c.secondary_container,
+            else => c.tertiary_container,
+        };
+        md3.decorativeShape(@src(), kind, .{ .size = 48, .fill_color = fill_role }, at(x, 392, 52, 52).override(.{ .id_extra = i }));
+    }
+
+    section(466, "Custom widget");
+    _ = @import("custom.zig").bookmark(@src(), &self.bookmarked, self.disabled, tagged("bookmark", at(0, 504, 176, 64)));
+    caption(204, 512, .title_medium, "Built with md3.design", c.on_surface);
+    caption(204, 540, .body_medium, "Switch between Tonal Spot, Expressive, Vibrant, and Neutral above.", c.on_surface_variant);
+}
+
+fn pickers(self: *Showcase) void {
+    const c = design.colors();
+    section(58, "Date fields, docked calendar, and analog time dial");
+
+    _ = md3.dateField(@src(), &self.deadline_date, .{
+        .style = .filled,
+        .label = "Release date",
+        .supporting = "Click calendar icon for popover",
+        .disabled = self.disabled,
+    }, at(0, 96, 328, 76));
+
+    _ = md3.switchButton(@src(), &self.use_24h, .{ .icons = .checked, .disabled = self.disabled }, at(368, 96, 52, 48));
+    caption(432, 110, .label_large, "24-hour dual-ring dial", c.on_surface);
+
+    _ = md3.datePickerDocked(@src(), &self.picked_date, .{
+        .today = .{ .year = 2026, .month = 12, .day = 25 },
+        .clearable = true,
+        .immediate = true,
+    }, at(0, 184, 328, 428));
+
+    _ = md3.timePickerDial(@src(), &self.picked_time, .{
+        .use_24h = self.use_24h,
+        .clearable = true,
+        .immediate = true,
+    }, at(368, 152, 328, 488));
 }

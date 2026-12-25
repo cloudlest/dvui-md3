@@ -644,7 +644,7 @@ pub fn navCmlx(
         .large => .{ .w = 96, .h = 16 + 68 * count_f },
         .extra_large => .{ .w = 220, .h = 40 + 56 * count_f },
     };
-    const default_expand: dvui.Options.Expand = if (mode.isHorizontal()) .horizontal else .vertical;
+    const default_expand: dvui.Options.Expand = if (opts.rect != null) .none else if (mode.isHorizontal()) .horizontal else .vertical;
     const defaults = dvui.Options{
         .role = .navigation,
         .name = "Adaptive navigation",
