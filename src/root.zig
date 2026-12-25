@@ -140,9 +140,23 @@ const search_bars = @import("widgets/search_bar.zig");
 pub const SearchBar = search_bars.SearchBar;
 pub const searchBar = search_bars.searchBar;
 
+const date_pickers = @import("widgets/date_picker.zig");
+pub const Date = date_pickers.Date;
+pub const DateField = date_pickers.DateField;
+pub const DatePickerDocked = date_pickers.DatePickerDocked;
+pub const dateField = date_pickers.dateField;
+pub const datePickerDocked = date_pickers.datePickerDocked;
+
+const time_pickers = @import("widgets/time_picker.zig");
+pub const Time = time_pickers.Time;
+pub const TimePickerDial = time_pickers.TimePickerDial;
+pub const timePickerDial = time_pickers.timePickerDial;
+
 test {
     _ = fields;
     _ = search_bars;
+    _ = date_pickers;
+    _ = time_pickers;
 }
 
 const indicators = @import("widgets/indicators.zig");
