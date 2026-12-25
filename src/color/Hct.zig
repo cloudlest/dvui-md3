@@ -8,6 +8,18 @@ hue: f64,
 chroma: f64,
 tone: f64,
 
+pub fn isBlue(hue: f64) bool {
+    return hue >= 250 and hue < 270;
+}
+
+pub fn isYellow(hue: f64) bool {
+    return hue >= 105 and hue < 125;
+}
+
+pub fn isCyan(hue: f64) bool {
+    return hue >= 170 and hue < 207;
+}
+
 pub fn fromRgb(rgb: u24) Hct {
     const linear = space.toLinear(rgb);
     const cam = Cam16.fromLinear(linear);

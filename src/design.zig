@@ -41,8 +41,12 @@ pub const Treatment = enum {
     primary_container,
     secondary_container,
     tertiary_container,
+    primary_container_subtle,
+    secondary_container_subtle,
+    tertiary_container_subtle,
     danger,
     error_container,
+    error_container_subtle,
     surface,
     inverse,
     outlined,
@@ -56,8 +60,12 @@ pub const Treatment = enum {
             .primary_container => .{ .fill_color = c.primary_container, .ink = c.on_primary_container },
             .secondary_container => .{ .fill_color = c.secondary_container, .ink = c.on_secondary_container },
             .tertiary_container => .{ .fill_color = c.tertiary_container, .ink = c.on_tertiary_container },
+            .primary_container_subtle => .{ .fill_color = c.primary_container_subtle, .ink = c.on_primary_container_subtle },
+            .secondary_container_subtle => .{ .fill_color = c.secondary_container_subtle, .ink = c.on_secondary_container_subtle },
+            .tertiary_container_subtle => .{ .fill_color = c.tertiary_container_subtle, .ink = c.on_tertiary_container_subtle },
             .danger => .{ .fill_color = c.@"error", .ink = c.on_error },
             .error_container => .{ .fill_color = c.error_container, .ink = c.on_error_container },
+            .error_container_subtle => .{ .fill_color = c.error_container_subtle, .ink = c.on_error_container_subtle },
             .surface => .{ .fill_color = level.surface(c), .ink = c.on_surface },
             .inverse => .{ .fill_color = c.inverse_surface, .ink = c.inverse_on_surface },
             .outlined => .{ .ink = c.primary, .border = c.outline },
@@ -143,7 +151,7 @@ test "semantic treatments follow the active scheme and elevation" {
     var t = try dvui.testing.init(.{});
     defer t.deinit();
     for ([_]bool{ false, true }) |dark| {
-        theme.setTheme(.fromSeed(0x32815c, dark, .high));
+        theme.setTheme(.fromVariant(0x32815c, .expressive, dark, .high));
         const c = colors();
         const raised = Treatment.surface.resolve(c, .three);
         try std.testing.expectEqual(c.surface_container_high, raised.fill_color.?);
@@ -151,5 +159,8 @@ test "semantic treatments follow the active scheme and elevation" {
         const accent = Treatment.tertiary_container.resolve(c, .zero);
         try std.testing.expectEqual(c.on_tertiary_container, accent.ink);
         try std.testing.expectEqual(c.tertiary_container, accent.fill_color.?);
+        const subtle = Treatment.primary_container_subtle.resolve(c, .zero);
+        try std.testing.expectEqual(c.on_primary_container_subtle, subtle.ink);
+        try std.testing.expectEqual(c.primary_container_subtle, subtle.fill_color.?);
     }
 }

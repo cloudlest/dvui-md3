@@ -11,14 +11,29 @@ pub const Theme = struct {
     colors: ColorScheme,
     dark: bool,
     contrast: DynamicScheme.Level = .standard,
+    variant: DynamicScheme.Variant = .tonal_spot,
 
     pub fn baseline(dark: bool) Theme {
         return .{ .colors = if (dark) ColorScheme.dark else ColorScheme.light, .dark = dark };
     }
 
+    pub fn fromVariant(
+        seed: u24,
+        variant: DynamicScheme.Variant,
+        dark: bool,
+        contrast: DynamicScheme.Level,
+    ) Theme {
+        const scheme = DynamicScheme.init(seed, variant, dark, contrast);
+        return .{
+            .colors = scheme.colors(),
+            .dark = dark,
+            .contrast = contrast,
+            .variant = variant,
+        };
+    }
+
     pub fn fromSeed(seed: u24, dark: bool, contrast: DynamicScheme.Level) Theme {
-        const scheme = DynamicScheme.tonalSpot(seed, dark, contrast);
-        return .{ .colors = scheme.colors(), .dark = dark, .contrast = contrast };
+        return fromVariant(seed, .tonal_spot, dark, contrast);
     }
 
     pub fn toDvuiTheme(self: Theme) dvui.Theme {
@@ -87,10 +102,11 @@ test "theme persists across frames and leaves the next window independent" {
     {
         var t = try dvui.testing.init(.{});
         defer t.deinit();
-        const theme = Theme.fromSeed(0x008675, true, .high);
+        const theme = Theme.fromVariant(0x008675, .expressive, true, .high);
         setTheme(theme);
         for (0..4) |_| _ = try dvui.testing.step(frame);
         try std.testing.expectEqual(theme.colors.primary, currentTheme().colors.primary);
+        try std.testing.expectEqual(DynamicScheme.Variant.expressive, currentTheme().variant);
         try std.testing.expectEqual(color(theme.colors.primary), dvui.themeGet().focus);
         try std.testing.expectEqual(color(theme.colors.secondary_container), dvui.themeGet().control.fill.?);
     }
