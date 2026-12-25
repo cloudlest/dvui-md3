@@ -9,11 +9,18 @@ const items = [_]md3.Destination{
 };
 
 const Bars = struct {
-    pub const count = 5;
+    pub const count = 6;
     pub fn draw(index: usize, disabled: bool, opts: dvui.Options) void {
         var selected = index % 2;
         var options = opts;
         options.tag = null;
+        if (index == 5) {
+            _ = md3.navCmlx(@src(), &items, &selected, .{
+                .variant = .medium,
+                .disabled = disabled,
+            }, options);
+            return;
+        }
         var entries = items;
         if (index == 4) {
             for (&entries) |*entry| entry.icon = null;
@@ -24,31 +31,58 @@ const Bars = struct {
 };
 
 const Rails = struct {
-    pub const count = 4;
+    pub const count = 5;
     pub fn draw(index: usize, disabled: bool, opts: dvui.Options) void {
         var selected = index % 2;
         var options = opts;
         options.tag = null;
+        if (index == 4) {
+            var entries = items;
+            entries[0].tag = null;
+            var expanded = false;
+            _ = md3.navigationRail(@src(), &entries, &selected, .{
+                .disabled = disabled,
+                .collapsible = true,
+                .expanded = &expanded,
+                .toggle_tag = "target",
+                .fab_icon = .{ .name = "Compose", .tvg = dvui.entypo.plus },
+            }, options);
+            return;
+        }
         const config = md3.Navigation{ .disabled = disabled, .show_labels = index < 2 };
         _ = md3.navigationRail(@src(), &items, &selected, config, options);
     }
 };
 
 const Drawers = struct {
-    pub const count = 2;
+    pub const count = 3;
     pub fn draw(index: usize, disabled: bool, opts: dvui.Options) void {
-        var selected = index;
+        var selected = index % 2;
         var options = opts;
         options.tag = null;
+        if (index == 2) {
+            var entries = items;
+            entries[0].tag = null;
+            var expanded = true;
+            _ = md3.navigationRail(@src(), &entries, &selected, .{
+                .disabled = disabled,
+                .collapsible = true,
+                .expanded = &expanded,
+                .toggle_tag = "target",
+                .fab_icon = .{ .name = "Compose", .tvg = dvui.entypo.plus },
+                .fab_label = "New note",
+            }, options);
+            return;
+        }
         const config = md3.Navigation{ .disabled = disabled, .headline = if (index == 0) "Workspace" else null };
         _ = md3.navigationDrawer(@src(), &items, &selected, config, options);
     }
 };
 
 pub fn render() !void {
-    try Sheet.grid("bars", Bars, 256, 96);
-    try Sheet.grid("rails", Rails, 112, 224);
-    try Sheet.grid("drawers", Drawers, 364, 240);
+    try Sheet.grid("bars", Bars, 320, 96);
+    try Sheet.grid("rails", Rails, 120, 368);
+    try Sheet.grid("drawers", Drawers, 364, 368);
 }
 
 pub const Modal = struct {

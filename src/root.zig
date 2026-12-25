@@ -177,7 +177,11 @@ test {
 const navigation = @import("widgets/navigation.zig");
 pub const Destination = navigation.Destination;
 pub const Tabs = navigation.Tabs;
+pub const VariableTabs = navigation.VariableTabs;
+pub const NavCmlx = navigation.NavCmlx;
 pub const tabs = navigation.tabs;
+pub const variableTabs = navigation.variableTabs;
+pub const navCmlx = navigation.navCmlx;
 
 test {
     _ = navigation;

@@ -47,7 +47,7 @@ pub fn topAppBar(src: control.Source, title: []const u8, config: TopAppBar, opts
 
     const rs = box.data().contentRectScale();
     const width = rs.r.w / rs.s;
-    const amount = motion.transition(box.data().id, "scroll", if (config.scrolled) 1 else 0, motion.medium);
+    const amount = std.math.clamp(motion.transitionFast(box.data().id, "scroll", if (config.scrolled) 1 else 0), 0, 1);
     if (config.scrolled) Elevation.two.shadow(rs, 0, c.shadow);
     control.fill(rs, 0, layer.color(layer.blend(c.surface, c.surface_container, amount)));
 

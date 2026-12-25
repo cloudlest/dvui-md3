@@ -6,6 +6,11 @@ const WindowFrame = @This();
 radius: f32 = shape.medium,
 resize_border: f32 = 6,
 
+pub const expressive = WindowFrame{
+    .radius = shape.large,
+    .resize_border = 6,
+};
+
 pub const State = enum { restored, maximized, fullscreen };
 pub const Hit = enum { outside, client, top_left, top, top_right, right, bottom_right, bottom, bottom_left, left };
 
