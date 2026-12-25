@@ -2,8 +2,8 @@ const dvui = @import("dvui");
 const std = @import("std");
 
 pub const sources = [_]dvui.Font.Source{
-    .{ .family = dvui.Font.array("Roboto"), .bytes = @embedFile("../fonts/Roboto-Regular.ttf") },
-    .{ .family = dvui.Font.array("Roboto Medium"), .bytes = @embedFile("../fonts/Roboto-Medium.ttf") },
+    .{ .family = dvui.Font.array("Google Sans Flex"), .bytes = @embedFile("../fonts/GoogleSansFlex-Regular.ttf") },
+    .{ .family = dvui.Font.array("Google Sans Flex Medium"), .bytes = @embedFile("../fonts/GoogleSansFlex-Medium.ttf") },
 };
 
 pub const Style = struct {
@@ -17,12 +17,12 @@ pub const Style = struct {
     }
 
     pub fn font(self: Style) dvui.Font {
-        // DVUI measures the capital M. Roboto has 1456 cap units and 2701 ascent-to-descent units per 2048-unit em.
-        const cap = @round(self.size * 1456 / 2048);
+        // DVUI measures the capital M. Google Sans Flex has 1432 cap units and 2504 ascent-to-descent units per 2000-unit em.
+        const cap = @round(self.size * 1432 / 2000);
         const face = dvui.Font.find(.{
-            .family = if (self.weight == 500) "Roboto Medium" else "Roboto",
+            .family = if (self.weight >= 500) "Google Sans Flex Medium" else "Google Sans Flex",
             .size = cap,
-            .line_height_factor = self.line_height / (cap * 2701 / 1456),
+            .line_height_factor = self.line_height / (cap * 2504 / 1432),
         });
         return face.withLetterSpacing(self.tracking / cap);
     }
@@ -47,21 +47,21 @@ pub const Role = enum {
 
     pub fn style(self: Role) Style {
         return switch (self) {
-            .display_large => .init(57, 64, 400, -0.25),
+            .display_large => .init(57, 64, 400, 0),
             .display_medium => .init(45, 52, 400, 0),
             .display_small => .init(36, 44, 400, 0),
             .headline_large => .init(32, 40, 400, 0),
             .headline_medium => .init(28, 36, 400, 0),
             .headline_small => .init(24, 32, 400, 0),
             .title_large => .init(22, 28, 400, 0),
-            .title_medium => .init(16, 24, 500, 0.15),
-            .title_small => .init(14, 20, 500, 0.1),
-            .body_large => .init(16, 24, 400, 0.5),
-            .body_medium => .init(14, 20, 400, 0.25),
-            .body_small => .init(12, 16, 400, 0.4),
-            .label_large => .init(14, 20, 500, 0.1),
-            .label_medium => .init(12, 16, 500, 0.5),
-            .label_small => .init(11, 16, 500, 0.5),
+            .title_medium => .init(16, 24, 500, 0),
+            .title_small => .init(14, 20, 500, 0),
+            .body_large => .init(16, 24, 400, 0),
+            .body_medium => .init(14, 20, 400, 0),
+            .body_small => .init(12, 16, 400, 0),
+            .label_large => .init(14, 20, 500, 0),
+            .label_medium => .init(12, 16, 500, 0),
+            .label_small => .init(11, 16, 500, 0),
         };
     }
 

@@ -28,11 +28,14 @@ pub const setTheme = @import("theme.zig").setTheme;
 pub const layer = @import("tokens/layer.zig");
 pub const typography = @import("tokens/typography.zig");
 pub const shape = @import("tokens/shape.zig");
+pub const shapes = @import("tokens/shapes.zig");
 pub const Elevation = @import("tokens/elevation.zig").Level;
 pub const motion = @import("tokens/motion.zig");
 
 test {
     _ = Theme;
+    _ = typography;
+    _ = shapes;
     _ = motion;
 }
 

@@ -8,6 +8,7 @@ const content = @import("widgets/content.zig");
 const ColorScheme = @import("color/ColorScheme.zig");
 
 pub const shape = @import("tokens/shape.zig");
+pub const shapes = @import("tokens/shapes.zig");
 pub const layer = @import("tokens/layer.zig");
 pub const motion = @import("tokens/motion.zig");
 pub const Reveal = @import("widgets/Reveal.zig");

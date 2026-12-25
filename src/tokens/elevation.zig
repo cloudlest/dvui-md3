@@ -1,6 +1,7 @@
 const dvui = @import("dvui");
 const ColorScheme = @import("../color/ColorScheme.zig");
 const layer = @import("layer.zig");
+const shape = @import("shape.zig");
 
 pub const Level = enum {
     zero,
@@ -22,10 +23,14 @@ pub const Level = enum {
     }
 
     pub fn shadow(self: Level, rs: dvui.RectScale, radius: f32, rgb: u24) void {
+        self.shadowCorners(rs, .all(radius), rgb);
+    }
+
+    pub fn shadowCorners(self: Level, rs: dvui.RectScale, corners: shape.Corners, rgb: u24) void {
         if (self == .zero) return;
         const metrics = shadows[@backingInt(self) - 1];
-        drawShadow(rs, radius, rgb, metrics.ambient, 0.15);
-        drawShadow(rs, radius, rgb, metrics.key, 0.30);
+        drawShadow(rs, corners, rgb, metrics.ambient, 0.15);
+        drawShadow(rs, corners, rgb, metrics.key, 0.30);
     }
 };
 
@@ -38,10 +43,12 @@ const shadows = [_]struct { key: Shadow, ambient: Shadow }{
     .{ .key = .{ .y = 4, .blur = 4 }, .ambient = .{ .y = 8, .blur = 12, .spread = 6 } },
 };
 
-fn drawShadow(rs: dvui.RectScale, radius: f32, rgb: u24, metrics: Shadow, opacity: f32) void {
-    const inset = (metrics.blur - metrics.spread) * rs.s;
+fn drawShadow(rs: dvui.RectScale, corners: shape.Corners, rgb: u24, metrics: Shadow, opacity: f32) void {
+    const inset_dp = metrics.blur - metrics.spread;
+    const inset = inset_dp * rs.s;
     var r = rs.r.insetAll(inset);
     r.y += metrics.y * rs.s;
     const tint = layer.color(rgb).opacity(opacity);
-    r.fill(.round(@max(0, radius * rs.s - inset)), .{ .color = .{ .color = tint }, .fade = 2 * metrics.blur * rs.s });
+    const adjusted = corners.inset(inset_dp).physical(rs.s);
+    r.fill(adjusted, .{ .color = .{ .color = tint }, .fade = 2 * metrics.blur * rs.s });
 }
